@@ -1,8 +1,11 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "./env";
-import { bookingByCheckout, bookingById, housekeeping, syncBooking } from "./logic";
+import { bookingByCheckout, bookingById, syncBooking } from "./logic";
 import { landingPage, paidPage, privacyPage, termsPage } from "./pages";
 import { createServer } from "./tools";
+import { pokeBooking } from "./workflow";
+
+export { BookingFlow } from "./workflow";
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -60,7 +63,7 @@ export default {
     if (path === "/mcp") return handleMcp(request, env);
 
     if (path === "/sumup/webhook" && request.method === "POST") {
-      // Never trust the payload: look the checkout up and ask SumUp for its real status.
+      // Event driven: wake the booking's workflow, which asks SumUp for the real status (never trusts the payload).
       let id: string | undefined;
       try {
         id = ((await request.json()) as { id?: string }).id;
@@ -69,7 +72,7 @@ export default {
       }
       if (id) {
         const row = await bookingByCheckout(env, id);
-        if (row) ctx.waitUntil(syncBooking(env, row).then(() => undefined));
+        if (row) ctx.waitUntil(pokeBooking(env, row.id));
       }
       return new Response(null, { status: 200 });
     }
@@ -85,6 +88,7 @@ export default {
     if (paid) {
       const row = await bookingById(env, paid[1]);
       const synced = row ? await syncBooking(env, row) : null;
+      if (row && synced && synced.status !== row.status) ctx.waitUntil(pokeBooking(env, row.id));
       return html(paidPage(synced?.status ?? "unknown", paid[1]));
     }
 
@@ -99,9 +103,5 @@ export default {
     }
 
     return new Response("Not found", { status: 404 });
-  },
-
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(housekeeping(env));
   },
 } satisfies ExportedHandler<Env>;

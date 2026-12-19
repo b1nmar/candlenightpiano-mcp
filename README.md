@@ -48,12 +48,16 @@ Deposit 100 €, deducted from the invoice. Refunded if the client cancels more 
 Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar (free/busy of the main calendar; events in Actuaciones)
                                 │            ──▶ SumUp Hosted Checkout (deposit)
                                 │            ──▶ Cloudflare Email Routing (email to Litus)
-                                └── D1 (booking requests) · cron every 15 min (payments, 48 h expiry, data purge)
+                                ├── D1 (booking requests)
+                                └── one Workflow per booking: waits for the payment event (48 h timeout), then the privacy purge
 ```
 
-A booking request is non-binding: it creates yellow `⏳ PENDIENTE` events in the calendar and a SumUp checkout. When
-SumUp reports the checkout as paid (webhook, the return page, a status query or the cron), the events turn green
-`✅ CONFIRMADA` and Litus gets an email. Unpaid requests are released after 48 h.
+Event driven, no polling and no cron. A booking request is non-binding: it creates yellow `⏳ PENDIENTE` events in
+the calendar, a SumUp checkout and a durable **Cloudflare Workflow** for that booking. The workflow sleeps on
+`waitForEvent` until SumUp's webhook (or the client's return page, a status query or a cancellation) wakes it; it then
+asks SumUp for the real status. Paid → the events turn green `✅ CONFIRMADA` and Litus gets an email. If no payment
+arrives within 48 h, the workflow's own timeout releases the date. Afterwards it sleeps until the privacy deadline and
+deletes (unpaid) or anonymises (confirmed) the personal data.
 
 ## Development
 

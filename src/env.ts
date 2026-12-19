@@ -1,5 +1,9 @@
+import type { BookingFlowParams } from "./workflow";
+
 export interface Env {
   DB: D1Database;
+  /** One durable workflow per booking request (payment event or 48 h expiry, then privacy purge). */
+  BOOKING_FLOW?: Workflow<BookingFlowParams>;
   /** Cloudflare Email Routing binding; can only send to verified destination addresses. */
   EMAIL?: SendEmail;
 
@@ -20,4 +24,5 @@ export interface Env {
   // Local development only.
   ALLOW_NO_CALENDAR?: string;
   FAKE_PAYMENTS?: string;
+  DEV_HOLD_SECONDS?: string; // shortens the 48 h hold to test expiry
 }

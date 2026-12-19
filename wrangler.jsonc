@@ -8,7 +8,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
-  "triggers": { "crons": ["*/15 * * * *"] },
+  "triggers": { "crons": [] },
+  "workflows": [{ "name": "candlenightpiano-booking", "binding": "BOOKING_FLOW", "class_name": "BookingFlow" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "candlenightpiano-mcp", "database_id": "1e330c12-fd37-47d0-8c48-71c5fc91588a" }
   ],

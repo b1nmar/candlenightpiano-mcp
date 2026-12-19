@@ -14,6 +14,7 @@ import type { Env } from "./env";
 import { busyIntervals, deleteEvent, insertEvent, patchEvent } from "./google";
 import { notifyLitus } from "./notify";
 import { checkoutStatus, createCheckout, deactivateCheckout, paymentsConfigured } from "./sumup";
+import { pokeBooking, startBookingFlow } from "./workflow";
 import {
   addDays,
   daysBetween,
@@ -362,7 +363,7 @@ export async function requestBooking(env: Env, input: BookingInput) {
 
   const id = newBookingId();
   const now = Date.now();
-  const expiresAt = now + BOOKING_RULES.hold_hours * 3600000;
+  const expiresAt = now + (env.DEV_HOLD_SECONDS ? Number(env.DEV_HOLD_SECONDS) * 1000 : BOOKING_RULES.hold_hours * 3600000);
   const sessions = dates.map((d) => {
     const s = localToEpoch(d, input.start_time);
     return { date: d, start_ms: s, end_ms: s + minutes * 60000 };
@@ -447,6 +448,13 @@ export async function requestBooking(env: Env, input: BookingInput) {
     .bind(checkout.id, checkout.url, JSON.stringify(eventIds), id)
     .run();
 
+  // Durable per-booking workflow: waits for the payment event or the 48 h deadline (no polling).
+  try {
+    await startBookingFlow(env, id);
+  } catch (e) {
+    console.error("workflow start failed", id, e);
+  }
+
   await notifyLitus(
     env,
     `🎹 Nueva pre-reserva ${id} · ${dates[0]} · ${input.client_name.trim()}`,
@@ -501,6 +509,7 @@ function bookingDescription(id: string, input: BookingInput, email: string, q: Q
 
 interface BookingRow {
   id: string;
+  created_at: number;
   status: string;
   service: ServiceId;
   hours: number | null;
@@ -588,7 +597,9 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 export async function getBookingStatus(env: Env, bookingId: string, email: string) {
-  const row = await syncBooking(env, await findBooking(env, bookingId, email));
+  const before = await findBooking(env, bookingId, email);
+  const row = await syncBooking(env, before);
+  if (row.status !== before.status) await pokeBooking(env, row.id);
   const q = JSON.parse(row.quote_json) as Quote;
   const sessions = await loadSessions(env, row.id);
   return {
@@ -631,31 +642,29 @@ export async function cancelBookingRequest(env: Env, bookingId: string, email: s
       `❌ Pre-reserva cancelada ${row.id}`,
       `El cliente ${row.client_name} ha cancelado la pre-reserva ${row.id} antes de pagar.${reason ? `\nMotivo: ${reason}` : ""}`,
     );
+    await pokeBooking(env, row.id);
   }
   return { booking_id: row.id, status: "cancelled", message: "The booking request was cancelled and the payment link deactivated. Nothing was charged." };
 }
 
-/** Cron: reconcile pending bookings and purge old personal data. */
-export async function housekeeping(env: Env): Promise<void> {
-  const pending = await env.DB.prepare("SELECT * FROM bookings WHERE status = 'pending_payment'").all<BookingRow>();
-  for (const row of pending.results) await syncBooking(env, row).catch((e) => console.error("sync", row.id, e));
-
-  const now = Date.now();
-  const month = 30 * 86400000;
-  // Unpaid requests: delete 30 days after they ended up expired/cancelled/failed.
-  await env.DB.prepare(
-    "DELETE FROM booking_sessions WHERE booking_id IN (SELECT id FROM bookings WHERE status IN ('expired','cancelled','failed') AND created_at < ?)",
-  )
-    .bind(now - month)
-    .run();
-  await env.DB.prepare("DELETE FROM bookings WHERE status IN ('expired','cancelled','failed') AND created_at < ?").bind(now - month).run();
-  // Confirmed bookings: anonymise contact data 12 months after the last session.
-  await env.DB.prepare(
-    `UPDATE bookings SET client_name = 'anonymised', client_email = 'anonymised', client_phone = NULL, notes = NULL, venue_address = NULL
-     WHERE status = 'confirmed' AND last_end < ? AND client_email <> 'anonymised'`,
-  )
-    .bind(now - 12 * month)
-    .run();
+/** Called by the booking's workflow at its privacy deadline. */
+export async function purgeBooking(env: Env, id: string): Promise<void> {
+  const row = await bookingById(env, id);
+  if (!row) return;
+  if (row.status === "confirmed") {
+    // Keep the business record (dates, quote) for invoicing; drop the contact details.
+    await env.DB.prepare(
+      "UPDATE bookings SET client_name = 'anonymised', client_email = 'anonymised', client_phone = NULL, notes = NULL, venue_address = NULL WHERE id = ?",
+    )
+      .bind(id)
+      .run();
+    return;
+  }
+  if (row.status === "pending_payment") return;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM booking_sessions WHERE booking_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM bookings WHERE id = ?").bind(id),
+  ]);
 }
 
 export async function bookingByCheckout(env: Env, checkoutId: string): Promise<BookingRow | null> {
