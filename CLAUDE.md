@@ -69,8 +69,18 @@ Para asistentes que **navegan** sin tener el MCP instalado (ChatGPT, Claude, Gro
   + `book-litus-piano/SKILL.md` (digest calculado al vuelo).
 - Cloudflare Agent Readiness (`curl -X POST https://isitagentready.com/api/scan -H 'Content-Type: application/json'
   -d '{"url":"https://mcp.candlenightpiano.com"}'`): **nivel 4/5** (antes 0). El 5 pediría OAuth/A2A/Web Bot Auth: no
-  aplica a un servidor sin login. La web (GitHub Pages) está en nivel 2: para el 4 le falta Markdown y cabeceras `Link`,
-  que exigen pasar el dominio por el proxy de Cloudflare (pendiente de decisión de Litus).
+  aplica a un servidor sin login. La web también está en **nivel 4** desde el 19-dic-2026 (ver abajo).
+
+## Worker de la web `candlenightpiano-site` (carpeta `site/`)
+
+Delante de candlenightpiano.com (GitHub Pages sigue siendo el origen; el Worker no cambia las páginas). Añade cabecera
+`Link` + `Vary: Accept` al HTML, negociación Markdown (`index.md` de las guías, `llms.txt` para `/`, o
+`env.AI.toMarkdown` para el resto), `/.well-known/api-catalog` (copia la del MCP) y redirige www → apex.
+Desplegar: `npx wrangler deploy -c site/wrangler.jsonc`. Rutas `candlenightpiano.com/*` y `www.candlenightpiano.com/*`.
+Solo actúa porque los 9 registros DNS de la web (4 A + 4 AAAA de GitHub Pages + CNAME www) están **proxied**
+(nube naranja, desde el 19-dic-2026; SSL «Full», no «Strict», para que la renovación del certificado de GitHub no
+rompa nada). Volver atrás: poner esos registros en «DNS only» (el Worker deja de actuar al instante).
+AI Crawl Control: ningún bot bloqueado y «Bot Preference Sync» apagado (no tocar: reescribiría robots.txt).
 
 ## Secretos (Cloudflare, `npx wrangler secret put NAME`)
 
