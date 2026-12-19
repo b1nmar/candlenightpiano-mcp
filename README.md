@@ -11,6 +11,12 @@ SumUp.
 claude mcp add --transport http candle-night-piano https://mcp.candlenightpiano.com/mcp
 ```
 
+Listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=com.candlenightpiano)
+as `com.candlenightpiano/booking` (domain-verified: the public key is served at
+`https://candlenightpiano.com/.well-known/mcp-registry-auth`; the private key stays out of git). To publish a new
+version: bump `version` in `server.json`, then
+`mcp-publisher login http --domain candlenightpiano.com --private-key-file secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
+
 ## Tools
 
 | Tool | Kind | What it does |

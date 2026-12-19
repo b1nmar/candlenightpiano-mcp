@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.candlenightpiano/booking",
+  "title": "Candle Night Piano",
+  "description": "Check rates and live availability of pianist Litus Piano (Barcelona) and book with a SumUp deposit.",
+  "websiteUrl": "https://mcp.candlenightpiano.com",
+  "repository": { "url": "https://github.com/b1nmar/candlenightpiano-mcp", "source": "github" },
+  "version": "1.0.0",
+  "remotes": [{ "type": "streamable-http", "url": "https://mcp.candlenightpiano.com/mcp" }]
+}
