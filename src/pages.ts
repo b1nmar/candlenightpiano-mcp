@@ -3,10 +3,11 @@ import type { Env } from "./env";
 
 const LAST_UPDATED = "2026-12-19";
 
-function layout(title: string, body: string): string {
+export function layout(title: string, body: string, opts: { noindexForm?: boolean } = {}): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${title}</title>${opts.noindexForm ? '\n<meta name="robots" content="noindex">' : ""}
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json"><link rel="alternate" type="text/markdown" href="/llms.txt">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root{color-scheme:dark}
@@ -22,6 +23,16 @@ function layout(title: string, body: string): string {
   .eyebrow{letter-spacing:.2em;text-transform:uppercase;font-size:.78rem;color:#b89b72}
   .muted{color:#b3a48f;font-size:.92rem}
   footer{margin-top:60px;color:#8f826f;font-size:.85rem}
+  form.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:1.2em 0}
+  form.book{display:grid;gap:12px;margin:1.4em 0}
+  label{font-size:.9rem;color:#b3a48f}
+  input,select,textarea,button{font:inherit;background:#1d1610;color:#efe6d8;border:1px solid #3a2c1c;border-radius:8px;padding:8px 10px;max-width:100%}
+  form.book input,form.book select,form.book textarea{width:100%}
+  button,.btn{background:#e8b463;color:#1a1208;border:0;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;padding:10px 18px;border-radius:999px}
+  .check{display:flex;gap:8px;align-items:center}
+  .check input{width:auto}
+  .hp{position:absolute;left:-9999px}
+  .error{color:#ffb4a0}
 </style></head><body><main>${body}
 <footer>${ARTIST.name} · Barcelona · <a href="${ARTIST.website}">candlenightpiano.com</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
 </main></body></html>`;
@@ -52,6 +63,13 @@ Connect it to Claude, ChatGPT or any MCP client to check his rates, see his free
 <li><b>ChatGPT</b>: Settings → Apps → Advanced → Developer mode → <i>Create</i> → paste the URL, no authentication.</li>
 </ul>
 <p>Then just ask, for example: <i>“Is Litus Piano free on a Saturday evening in May for a wedding in Sitges? How much would it cost?”</i></p>
+
+<h2>No MCP? Open these pages</h2>
+<ul>
+<li><a href="/availability">Free dates, live</a> (also in Markdown with <code>Accept: text/markdown</code>, or JSON at <a href="/api/availability">/api/availability</a>)</li>
+<li><a href="/quote">Exact quote with travel</a> (JSON at <a href="/api/quote?service=hourly&amp;hours=2&amp;zone=barcelona_province">/api/quote</a>)</li>
+<li><a href="/book">Book online</a>: the same booking flow in a web form, which can be prefilled from a link such as <code>/book?service=hourly&amp;hours=2&amp;date=YYYY-MM-DD&amp;time=18:00&amp;zone=barcelona_province&amp;city=Sitges</code></li>
+</ul>
 
 <h2>Tools</h2>
 <table>

@@ -1,7 +1,23 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "./env";
 import { bookingByCheckout, bookingById, syncBooking, type Channel } from "./logic";
+import { aiCatalog, apiCatalog, LINK_HEADER, llmsTxt, openApi, robotsTxt, serverCard, sitemapXml, skillMd, skillsIndex } from "./agent";
 import { landingPage, paidPage, privacyPage, termsPage } from "./pages";
+import { todayLocal } from "./time";
+import {
+  availabilityJson,
+  availabilityMarkdown,
+  availabilityPage,
+  availabilityQuery,
+  bookFormValues,
+  bookPage,
+  quoteJson,
+  quoteMarkdown,
+  quotePage,
+  quoteQuery,
+  submitBooking,
+} from "./web";
+import { UserError } from "./logic";
 import { createServer } from "./tools";
 import { pokeBooking } from "./workflow";
 
@@ -21,16 +37,55 @@ function withCors(res: Response): Response {
   return r;
 }
 
-function html(body: string, status = 200): Response {
+function html(body: string, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'self'",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
+      link: LINK_HEADER,
+      vary: "Accept",
+      ...extra,
     },
   });
+}
+
+function markdown(body: string, extra: Record<string, string> = {}): Response {
+  return new Response(body, {
+    headers: { "content-type": "text/markdown; charset=utf-8", vary: "Accept", link: LINK_HEADER, "access-control-allow-origin": "*", ...extra },
+  });
+}
+
+function text(body: string, type: string, extra: Record<string, string> = {}): Response {
+  return new Response(body, {
+    headers: { "content-type": type, "access-control-allow-origin": "*", "cache-control": "public, max-age=3600", ...extra },
+  });
+}
+
+function json(data: unknown, type = "application/json", status = 200, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: { "content-type": `${type}; charset=utf-8`, "access-control-allow-origin": "*", "cache-control": "public, max-age=3600", ...extra },
+  });
+}
+
+const wantsMarkdown = (r: Request) => /text\/markdown/i.test(r.headers.get("accept") ?? "");
+
+/** Live pages read Google Calendar: cache them 5 minutes at the edge so crawlers do not hammer the API. */
+async function cached(request: Request, ctx: ExecutionContext, variant: string, make: () => Promise<Response>): Promise<Response> {
+  const key = new Request(`${request.url}${request.url.includes("?") ? "&" : "?"}__v=${variant}`, { method: "GET" });
+  const cache = (caches as unknown as { default: Cache }).default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const res = await make();
+  if (res.status === 200) {
+    const copy = new Response(res.clone().body, res);
+    copy.headers.set("cache-control", "public, max-age=300");
+    ctx.waitUntil(cache.put(key, copy));
+  }
+  return res;
 }
 
 async function handleMcp(request: Request, env: Env, channel: Channel = "claude"): Promise<Response> {
@@ -79,9 +134,60 @@ export default {
       return new Response(null, { status: 200 });
     }
 
+    const base = env.PUBLIC_BASE_URL;
+
+    if (path === "/book" && request.method === "POST") {
+      const r = await submitBooking(env, await request.formData());
+      return html(r.html, r.ok ? 200 : 400, { "cache-control": "no-store" });
+    }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
-    if (path === "/") return html(landingPage(env));
+    // ---- discovery documents for agents and crawlers
+    if (path === "/robots.txt") return text(robotsTxt(base), "text/plain; charset=utf-8");
+    if (path === "/sitemap.xml") return text(sitemapXml(base, todayLocal()), "application/xml; charset=utf-8");
+    if (path === "/llms.txt") return text(llmsTxt(base), "text/markdown; charset=utf-8");
+    if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json" || path === "/.well-known/mcp.json") {
+      return json(serverCard(base), "application/mcp-server-card+json");
+    }
+    if (path === "/.well-known/ai-catalog.json" || path === "/.well-known/ard.json") return json(aiCatalog(base), "application/ai-catalog+json");
+    if (path === "/.well-known/api-catalog") return json(apiCatalog(base), "application/linkset+json");
+    if (path === "/openapi.json") return json(openApi(base), "application/openapi+json");
+    if (path === "/.well-known/agent-skills/index.json") return json(await skillsIndex(base));
+    if (path === "/.well-known/agent-skills/book-litus-piano/SKILL.md") return text(skillMd(base), "text/markdown; charset=utf-8");
+
+    // ---- live pages and JSON API for assistants that browse (no MCP needed)
+    if (path === "/api/availability") {
+      return cached(request, ctx, "json", async () => {
+        try {
+          return json(await availabilityJson(env, base, availabilityQuery(url.searchParams)), "application/json", 200, { "cache-control": "public, max-age=300" });
+        } catch (e) {
+          return json({ error: e instanceof UserError ? e.message : "Availability is temporarily unavailable." }, "application/json", e instanceof UserError ? 400 : 503);
+        }
+      });
+    }
+    if (path === "/api/quote") {
+      try {
+        return json(quoteJson(base, quoteQuery(url.searchParams)));
+      } catch (e) {
+        return json({ error: e instanceof UserError ? e.message : "Could not compute the quote." }, "application/json", 400);
+      }
+    }
+    if (path === "/availability" || path === "/disponibilidad") {
+      const q = availabilityQuery(url.searchParams);
+      return wantsMarkdown(request)
+        ? cached(request, ctx, "md", async () => markdown(await availabilityMarkdown(env, base, q)))
+        : cached(request, ctx, "html", async () => html(await availabilityPage(env, base, q)));
+    }
+    if (path === "/quote" || path === "/presupuesto") {
+      const q = quoteQuery(url.searchParams);
+      const asked = url.searchParams.has("service");
+      return wantsMarkdown(request) ? markdown(quoteMarkdown(base, q, asked)) : html(quotePage(base, q, asked));
+    }
+    if (path === "/book" || path === "/reservar") return html(bookPage(bookFormValues(url.searchParams)), 200, { "cache-control": "no-store" });
+
+    if (path === "/") return wantsMarkdown(request) ? markdown(llmsTxt(base)) : html(landingPage(env));
     if (path === "/privacy") return html(privacyPage());
     if (path === "/terms") return html(termsPage());
     if (path === "/health") return Response.json({ ok: true });

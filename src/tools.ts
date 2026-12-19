@@ -28,7 +28,7 @@ import {
 } from "./logic";
 import { WEEKDAY_NAMES } from "./time";
 
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.2.0";
 
 const serviceEnum = z
   .enum(["candle_night", "ambient", "hourly", "residency"])

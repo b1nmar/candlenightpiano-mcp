@@ -378,7 +378,7 @@ function fmtWhen(date: string, start: string, minutes: number): string {
 }
 
 /** Where a request comes from. ChatGPT plugins may not link to a checkout, so Litus forwards the link himself. */
-export type Channel = "claude" | "chatgpt";
+export type Channel = "claude" | "chatgpt" | "web";
 
 export async function requestBooking(env: Env, input: BookingInput, channel: Channel = "claude") {
   if (!input.accept_cancellation_policy) {
@@ -534,7 +534,7 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
     env,
     `🎹 Nueva pre-reserva ${id} · ${dates[0]} · ${input.client_name.trim()}`,
     [
-      "Nueva solicitud de reserva desde el MCP de Candle Night Piano.",
+      channel === "web" ? "Nueva solicitud de reserva desde el formulario web de Candle Night Piano." : "Nueva solicitud de reserva desde el MCP de Candle Night Piano.",
       "",
       bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal", checkout.url, channel),
       "",
@@ -594,7 +594,7 @@ function bookingDescription(
     input.notes ? `Notas: ${input.notes}` : "",
     `Presupuesto: ${q.total_note} (actuación ${q.performance_fee} € + desplazamiento ${q.travel.total ?? "a presupuesto"})`,
     `Señal: ${q.deposit} € · caduca ${epochToLocalIso(expiresAt)}`,
-    `Canal: ${channel === "chatgpt" ? "ChatGPT · REENVÍA al cliente el enlace de pago de abajo" : "Claude / MCP (el cliente ya tiene el enlace)"}`,
+    `Canal: ${channel === "chatgpt" ? "ChatGPT · REENVÍA al cliente el enlace de pago de abajo" : channel === "web" ? "Formulario web /book (el cliente ya tiene el enlace)" : "Claude / MCP (el cliente ya tiene el enlace)"}`,
     `Enlace de pago de la señal: ${paymentUrl}`,
   ]
     .filter(Boolean)

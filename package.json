@@ -1,6 +1,6 @@
 {
   "name": "candlenightpiano-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Remote MCP server to check rates, availability and book Litus Piano (Candle Night Piano).",
   "type": "module",
