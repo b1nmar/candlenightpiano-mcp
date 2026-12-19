@@ -1,0 +1,103 @@
+# CLAUDE.md — MCP de reservas de Litus Piano (Candle Night Piano)
+
+Contexto para retomar el proyecto sin leer conversaciones anteriores. **Responder siempre en español.**
+
+## Qué es
+
+Servidor MCP público para que cualquiera, desde Claude, ChatGPT o cualquier cliente MCP, consulte las tarifas y la
+disponibilidad de **Litus Piano** (pianista de Barcelona, web https://candlenightpiano.com) y contrate actuaciones
+pagando una señal con SumUp. Lo pidió Litus el 19-dic-2026. Arranca del spec
+`docs/spec-comercio-agentico.md` del repo de la web, que estaba bloqueado por decisiones de negocio ya tomadas.
+
+- **Producción:** `https://mcp.candlenightpiano.com/mcp` (canal Claude/genérico) y
+  `https://mcp.candlenightpiano.com/chatgpt/mcp` (canal ChatGPT, sin enlace de pago). Página de ayuda `/`, `/privacy`,
+  `/terms`, iconos `/icon.png` `/icon.svg` `/favicon.ico` (carpeta `public/`, assets estáticos del Worker).
+- **Repo:** público `b1nmar/candlenightpiano-mcp` (esta carpeta). La web es otro repo, `b1nmar/LitusPiano`, clonado en
+  `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.1.0**.
+
+## Reglas de negocio (fuente de verdad: `src/config.ts`)
+
+Decididas por Litus el 19-dic-2026. Cambiar un precio u horario = editar `src/config.ts` + `npm run deploy` (+ JSON-LD
+de `_web/index.html` y `_web/llms.txt` si cambian precios/horario/servicios).
+
+- Servicios: Candle Night 300 €/45 min · ambiente sin velas 200 €/45 min · por horas 180 €/h (1–4 h, tramos de 0,5) ·
+  pianista residente 150 €/sesión de 1 h, 4–12 semanales. El cliente pone piano (y velas/sala oscura en Candle Night).
+- Desplazamiento por franjas (por sesión en residencias): BCN ciudad 0 · provincia BCN +40 · resto Cataluña +90 ·
+  resto España +200 + alojamiento · Europa a presupuesto.
+- Horario Europe/Madrid: L–V 18–23, S–D y **festivos** 11–23 (13 fijos + Viernes Santo, Lunes de Pascua y Segona Pasqua
+  calculados por año). Antelación mínima 3 días, máx. 365, 1 actuación/día, 60 min de margen antes y después.
+- Señal fija 100 € (descontable). Pre-reserva no vinculante 48 h. Cancelación: reembolso si >30 días o si cancela Litus.
+- IVA: «más IVA aplicable» (no se calcula). Repertorio incluye villancicos (confirmado por Litus).
+- Tardes del 25 y 26-dic-2026 solo desde 17:30: Litus tiene tiempo personal reservado en su calendario (correcto).
+
+## Arquitectura
+
+Cloudflare Worker (TypeScript, `@modelcontextprotocol/sdk` 1.32 con `WebStandardStreamableHTTPServerTransport`,
+stateless, sin auth, `CfWorkerJsonSchemaValidator`). Ficheros: `src/config.ts` (reglas), `src/logic.ts` (precios,
+disponibilidad, ciclo de vida), `src/tools.ts` (8 herramientas con title + annotations), `src/index.ts` (rutas),
+`src/workflow.ts`, `src/google.ts`, `src/sumup.ts`, `src/pages.ts`, `src/time.ts`, `src/notify.ts` (sin uso en prod).
+
+- **Event driven, sin cron ni polling** (preferencia de Litus): un Cloudflare Workflow `BookingFlow` por reserva
+  espera `waitForEvent` (webhook de SumUp `/sumup/webhook`, página `/paid/<id>`, consulta de estado o cancelación lo
+  despiertan con `pokeBooking`) con timeout hasta la caducidad de 48 h; luego duerme hasta la purga de datos
+  (30 días si no pagó, anonimiza 12 meses tras la actuación si confirmada).
+- **Google Calendar** con cuenta de servicio `mcp-reservas@candlenightpiano-mcp.iam.gserviceaccount.com` (proyecto GCP
+  `candlenightpiano-mcp`): escribe en el calendario **«Actuaciones»** (permiso «Make changes and see
+  all event details»; eventos amarillos ⏳ PENDIENTE → verdes ✅ CONFIRMADA) y lee solo libre/ocupado del principal
+  «Litus P». Los bloqueos personales de Litus (eventos «Ocupado») también restan disponibilidad.
+- **Avisos a Litus**: los emails nativos de Google Calendar (en «Actuaciones» → Otras notificaciones: nuevos, cambiados
+  y cancelados por email). La descripción del evento lleva el enlace de pago de la señal.
+- **SumUp REAL** (comercio `MAKNHZN2`, clave «MCP Candle Night Piano») con Hosted Checkout; existe además un entorno de
+  prueba `M5S35SEG` con su clave «Test MCP…» (ya no se usa).
+- **Canal ChatGPT** (`/chatgpt/mcp`): mismas herramientas, pero `request_booking` y `get_booking_status` no devuelven el
+  enlace de pago (OpenAI prohíbe vender servicios y enlazar a checkout); Litus lo reenvía desde el email de Google.
+- D1 `candlenightpiano-mcp` (id en `wrangler.jsonc`): `schema.sql` + `migrations/`.
+
+## Secretos (Cloudflare, `npx wrangler secret put NAME`)
+
+`GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CALENDAR_ID` (Actuaciones), `GOOGLE_BUSY_CALENDAR_IDS` (principal),
+`SUMUP_API_KEY`, `SUMUP_MERCHANT_CODE`. Las claves las teclea Litus; nunca en el repo ni en el chat.
+`secrets/` (ignorado por git, 700): clave JSON de la cuenta de servicio, `calendar-id.txt` (ID de Actuaciones) y clave
+ed25519 del registro MCP.
+
+## Comandos
+
+```bash
+npm install
+npx wrangler d1 execute candlenightpiano-mcp --local --file schema.sql   # tras rm -rf .wrangler/state
+npm run dev                                   # .dev.vars: ALLOW_NO_CALENDAR, FAKE_PAYMENTS (DEV_HOLD_SECONDS=60 para probar caducidad)
+node test/smoke.mjs http://localhost:8787/mcp                 # completo (crea reservas fake)
+node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only   # producción (también /chatgpt/mcp)
+node scripts/call.mjs <url> <tool> '<json>'   # llamar a una herramienta como cliente
+node scripts/gcal.mjs selftest | delete <eventId>             # comprobar/limpiar el calendario Actuaciones
+npm run deploy
+```
+
+Probar `request_booking` en producción crea evento y checkout REALES: cancelar justo después con
+`cancel_booking_request` (desactiva el enlace) y, si hace falta, borrar filas D1 y
+`npx wrangler workflows instances terminate candlenightpiano-booking <id>`.
+
+`wrangler login` caduca a los ~2 min: lanzarlo con `--browser=false` y abrir la URL en el navegador del propietario
+(cómo se entra en la cuenta de Cloudflare: en la memoria privada de Claude, no aquí).
+
+## Publicación
+
+- **Registro oficial MCP:** `com.candlenightpiano/booking` v1.1.0, verificado por dominio (clave pública en
+  `https://candlenightpiano.com/.well-known/mcp-registry-auth`). Nueva versión: subir `version` en `server.json` y
+  `mcp-publisher login http --domain candlenightpiano.com --private-key-file secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
+  Ojo: el buscador de Plugins de claude.ai **no** consulta este registro.
+- **Web** (v1.9.0 de `b1nmar/LitusPiano`): sección «Reserva con tu asistente de IA» (10 idiomas), JSON-LD, `llms.txt`,
+  `robots.txt`, `sitemap.xml`.
+- **Directorio de Claude:** textos listos en `docs/directory-claude.md`. Exige plan de pago: la cuenta personal
+  **«Litus Piano»** (Free) no puede enviar. Opciones: pase de invitado de 7 días de alguien con Pro/Max/Ultra individual
+  (las organizaciones Team/Enterprise no generan pases) o pagar un mes de Pro y cancelar la renovación. Decidido: enviar sin consultar antes a
+  Anthropic la duda de «financial transactions»; explicarla en la solicitud.
+- **ChatGPT:** paquete en `chatgpt/` (`plugin.json`, `mcp.json`, `assets/`, `build.sh`). Falta: cuenta de OpenAI
+  Platform (lituspiano) + verificación individual, vídeo demo (`demo_recording_url`, probablemente requiere ChatGPT
+  Plus), subir el ZIP en platform.openai.com/plugins, y poner el token de dominio en la var `OPENAI_APPS_CHALLENGE`
+  (ruta `/.well-known/openai-apps-challenge` ya programada).
+
+## Pendientes
+
+1. Conseguir plan de pago (pase de invitado o Pro) → enviar la solicitud al directorio de Claude desde la cuenta «Litus Piano».
+2. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
