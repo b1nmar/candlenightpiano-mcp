@@ -1,5 +1,6 @@
 // Google Calendar access with a service account (JWT bearer flow, WebCrypto RS256).
-// Litus shares his calendar with the service account ("Make changes to events").
+// GOOGLE_CALENDAR_ID: a dedicated "Actuaciones" calendar shared with the service account ("Make changes to events").
+// GOOGLE_BUSY_CALENDAR_IDS: Litus's own calendars, shared as "See only free/busy" (never read in detail).
 import type { Env } from "./env";
 import type { Interval } from "./time";
 
@@ -72,23 +73,29 @@ export async function busyIntervals(env: Env, from: number, to: number): Promise
     if (env.ALLOW_NO_CALENDAR === "true") return [];
     throw new Error("Calendar is not configured");
   }
+  // The bookings calendar (read/write) plus Litus's own calendars, shared as "See only free/busy".
+  const ids = [env.GOOGLE_CALENDAR_ID!, ...(env.GOOGLE_BUSY_CALENDAR_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean)];
   const res = await gcal(env, "/freeBusy", {
     method: "POST",
     body: JSON.stringify({
       timeMin: new Date(from).toISOString(),
       timeMax: new Date(to).toISOString(),
-      items: [{ id: env.GOOGLE_CALENDAR_ID }],
+      items: ids.map((id) => ({ id })),
     }),
   });
   if (!res.ok) throw new Error(`Google freeBusy error ${res.status}: ${await res.text()}`);
   const j = (await res.json()) as {
     calendars: Record<string, { busy?: { start: string; end: string }[]; errors?: unknown[] }>;
   };
-  const cal = j.calendars[env.GOOGLE_CALENDAR_ID!];
-  if (!cal || (cal.errors && cal.errors.length)) {
-    throw new Error(`Google freeBusy cannot read the calendar: ${JSON.stringify(cal?.errors ?? "missing")}`);
+  const out: Interval[] = [];
+  for (const id of ids) {
+    const cal = j.calendars[id];
+    if (!cal || (cal.errors && cal.errors.length)) {
+      throw new Error(`Google freeBusy cannot read calendar ${id.slice(0, 6)}…: ${JSON.stringify(cal?.errors ?? "missing")}`);
+    }
+    for (const b of cal.busy ?? []) out.push({ start: Date.parse(b.start), end: Date.parse(b.end) });
   }
-  return (cal.busy ?? []).map((b) => ({ start: Date.parse(b.start), end: Date.parse(b.end) }));
+  return out;
 }
 
 export interface CalendarEventInput {

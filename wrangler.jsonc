@@ -5,10 +5,12 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
   "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "candlenightpiano-mcp", "database_id": "REPLACE_AFTER_D1_CREATE" }
+    { "binding": "DB", "database_name": "candlenightpiano-mcp", "database_id": "1e330c12-fd37-47d0-8c48-71c5fc91588a" }
   ],
   "send_email": [{ "name": "EMAIL" }],
   "vars": {
@@ -16,5 +18,5 @@
     "NOTIFY_FROM": "reservas@candlenightpiano.com"
   }
   // Secrets (set with `npx wrangler secret put NAME`, never committed):
-  // GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_CALENDAR_ID, SUMUP_API_KEY, SUMUP_MERCHANT_CODE, NOTIFY_TO
+  // GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_CALENDAR_ID, GOOGLE_BUSY_CALENDAR_IDS, SUMUP_API_KEY, SUMUP_MERCHANT_CODE, NOTIFY_TO
 }

@@ -8,7 +8,8 @@ export interface Env {
 
   // Secrets (wrangler secret put ...). Never committed.
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
-  GOOGLE_CALENDAR_ID?: string;
+  GOOGLE_CALENDAR_ID?: string; // bookings calendar (read/write)
+  GOOGLE_BUSY_CALENDAR_IDS?: string; // comma-separated, free/busy only
   SUMUP_API_KEY?: string;
   SUMUP_MERCHANT_CODE?: string;
   NOTIFY_TO?: string;

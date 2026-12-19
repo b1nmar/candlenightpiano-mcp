@@ -45,7 +45,7 @@ Deposit 100 €, deducted from the invoice. Refunded if the client cancels more 
 ## How it works
 
 ```
-Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar (free/busy + PENDING/CONFIRMED events)
+Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar (free/busy of the main calendar; events in Actuaciones)
                                 │            ──▶ SumUp Hosted Checkout (deposit)
                                 │            ──▶ Cloudflare Email Routing (email to Litus)
                                 └── D1 (booking requests) · cron every 15 min (payments, 48 h expiry, data purge)
@@ -70,13 +70,15 @@ node test/smoke.mjs http://localhost:8787/mcp
 2. `npx wrangler d1 create candlenightpiano-mcp` → put the `database_id` in `wrangler.jsonc`, then
    `npx wrangler d1 execute candlenightpiano-mcp --remote --file schema.sql`
 3. Cloudflare dashboard → candlenightpiano.com → Email → Email Routing: enable it and verify the destination address.
-4. Google Cloud: project → enable the Google Calendar API → service account → JSON key. In Google Calendar, share the
-   calendar with the service account email with *Make changes to events*.
+4. Google Cloud: project → enable the Google Calendar API → service account → JSON key. In Google Calendar, create an
+   *Actuaciones* calendar and share it with the service account email with *Make changes to events*; share the main
+   calendar with *See only free/busy (hide details)*.
 5. SumUp: create an API key (Developers → API keys) and note the merchant code.
 6. Secrets (typed by the owner, never committed):
    ```bash
    npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON < key.json
-   npx wrangler secret put GOOGLE_CALENDAR_ID
+   npx wrangler secret put GOOGLE_CALENDAR_ID          # the Actuaciones calendar ID
+   npx wrangler secret put GOOGLE_BUSY_CALENDAR_IDS    # main calendar ID(s), comma-separated
    npx wrangler secret put SUMUP_API_KEY
    npx wrangler secret put SUMUP_MERCHANT_CODE
    npx wrangler secret put NOTIFY_TO
