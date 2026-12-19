@@ -6,3 +6,4 @@ _web/
 .DS_Store
 secrets/
 wrangler-dev.pid
+candlenightpiano-mcp-*.json
