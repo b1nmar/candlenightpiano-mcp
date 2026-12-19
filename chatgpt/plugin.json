@@ -1,0 +1,92 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "candle-night-piano",
+  "version": "1.0.0",
+  "description": "Find out what Litus Piano, a pianist based in Barcelona, offers, check his live availability, get an exact quote and send a booking request.",
+  "author": { "name": "Litus Piano", "url": "https://candlenightpiano.com" },
+  "homepage": "https://mcp.candlenightpiano.com",
+  "repository": "https://github.com/b1nmar/candlenightpiano-mcp",
+  "license": "MIT",
+  "keywords": ["piano", "pianist", "live music", "wedding", "events", "candlelight", "barcelona", "booking"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Candle Night Piano",
+        "shortDescription": "Book pianist Litus Piano",
+        "longDescription": "Candle Night Piano is the official plugin of Litus Piano, a pianist based in Barcelona who performs across Spain and Europe: candlelit concerts, live piano ambience for dinners and events, piano by the hour for weddings, and resident pianist sessions for hotels and restaurants.\n\nWhat you can do:\n- Learn about the artist, his repertoire (Chopin, Einaudi, Max Richter, Yann Tiersen, film soundtracks) and the occasions he plays for.\n- See the services, travel zones, working hours and cancellation policy.\n- Check his live availability: free dates and start times come from his own calendar.\n- Get an exact quote for a service and a place.\n- Send a booking request once you have confirmed the details: the date is held for 48 hours and the artist contacts you by email to agree on the details and the deposit.\n- Check or cancel a pending request.\n\nWho it is for: couples, event planners, hotels, restaurants and companies looking for a live pianist.\n\nLimitations: nothing is paid in ChatGPT. A request is not a confirmed booking until the artist confirms it with you outside ChatGPT. Performances outside Spain have their travel quoted case by case.",
+        "developerName": "Litus Piano",
+        "category": "Lifestyle",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://candlenightpiano.com",
+        "supportURL": "https://candlenightpiano.com/#reserva",
+        "privacyPolicyURL": "https://mcp.candlenightpiano.com/privacy",
+        "termsOfServiceURL": "https://mcp.candlenightpiano.com/terms",
+        "defaultPrompt": [
+          "Is Litus Piano free on a Saturday evening in May for a wedding in Sitges?",
+          "Quote 2 hours of live piano for a dinner in Barcelona",
+          "Find a pianist for a candlelit concert in Girona"
+        ],
+        "brandColor": "#8A5A12",
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Artist information",
+              "prompt": "Who is Litus Piano and what music does he play?",
+              "tools_triggered": "get_artist_info",
+              "expected_behavior": "Summarises the artist's bio, repertoire, occasions and official links without inventing anything."
+            },
+            {
+              "description": "Services and policies",
+              "prompt": "What services does Candle Night Piano offer, and what is the cancellation policy?",
+              "tools_triggered": "list_services_and_rates",
+              "expected_behavior": "Lists the four services with what the client must provide, the travel zones, working hours and the cancellation policy as returned by the tool."
+            },
+            {
+              "description": "Availability for a date range",
+              "prompt": "Is Litus Piano available for a 45-minute candlelit concert any Friday or Saturday next month?",
+              "tools_triggered": "check_availability",
+              "expected_behavior": "Calls check_availability for the next month with service candle_night and lists the free Fridays and Saturdays with their start times in Europe/Madrid."
+            },
+            {
+              "description": "Exact quote",
+              "prompt": "How much would 2 hours of live piano cost for a corporate dinner in Girona?",
+              "tools_triggered": "quote_performance",
+              "expected_behavior": "Calls quote_performance with service hourly, hours 2 and travel_zone catalonia, and explains the breakdown (performance fee, travel, deposit, balance) with the VAT note."
+            },
+            {
+              "description": "Booking request after confirmation",
+              "prompt": "Please request a booking for the candlelit concert on the first free Saturday next month at 20:00 at Hotel Example, Barcelona. My name is Anna Test, email anna.test@example.com. I accept the cancellation policy.",
+              "tools_triggered": "check_availability, request_booking",
+              "expected_behavior": "Confirms the details with the user, then calls request_booking with accept_cancellation_policy true and returns the booking ID, the 48-hour hold and that Litus will email the deposit details. No payment link is shown."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unrelated request: the plugin only handles bookings of this one pianist and must not be used for other artists or general music questions.",
+              "prompt": "Recommend me some good jazz albums from the 60s."
+            },
+            {
+              "description": "Payment inside ChatGPT is not supported: the plugin never takes or transfers payments.",
+              "prompt": "Charge my card 100 euros now to pay Litus."
+            },
+            {
+              "description": "Booking without explicit consent: request_booking must not be called before the user confirms the details and accepts the cancellation policy.",
+              "prompt": "Book Litus for any date next week, whatever."
+            }
+          ]
+        },
+        "demo_recording_url": "REPLACE_WITH_DEMO_VIDEO_URL",
+        "commerce": false,
+        "commerce_description": "The plugin does not sell anything or process or link to payments in ChatGPT. It sends a non-binding booking request to an independent artist, who agrees the details and any deposit with the client directly by email, outside ChatGPT."
+      },
+      "publication": {
+        "countries": ["ES", "FR", "DE", "IT", "PT", "NL", "BE", "AT", "IE", "DK", "SE", "NO", "FI", "CH", "GB"],
+        "release_notes": "First release."
+      }
+    }
+  }
+}

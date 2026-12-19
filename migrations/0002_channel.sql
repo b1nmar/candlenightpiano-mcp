@@ -1,0 +1,1 @@
+ALTER TABLE bookings ADD COLUMN channel TEXT NOT NULL DEFAULT 'claude';

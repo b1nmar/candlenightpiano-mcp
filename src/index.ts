@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "./env";
-import { bookingByCheckout, bookingById, syncBooking } from "./logic";
+import { bookingByCheckout, bookingById, syncBooking, type Channel } from "./logic";
 import { landingPage, paidPage, privacyPage, termsPage } from "./pages";
 import { createServer } from "./tools";
 import { pokeBooking } from "./workflow";
@@ -33,7 +33,7 @@ function html(body: string, status = 200): Response {
   });
 }
 
-async function handleMcp(request: Request, env: Env): Promise<Response> {
+async function handleMcp(request: Request, env: Env, channel: Channel = "claude"): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "POST") {
     // Stateless server: no standalone SSE stream and no sessions to delete.
@@ -44,7 +44,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
       }),
     );
   }
-  const server = createServer(env);
+  const server = createServer(env, channel);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {
@@ -61,6 +61,8 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/mcp") return handleMcp(request, env);
+    // ChatGPT plugins may not link to a checkout page: same tools, but the deposit link is emailed by Litus.
+    if (path === "/chatgpt/mcp") return handleMcp(request, env, "chatgpt");
 
     if (path === "/sumup/webhook" && request.method === "POST") {
       // Event driven: wake the booking's workflow, which asks SumUp for the real status (never trusts the payload).

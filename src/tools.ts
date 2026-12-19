@@ -13,6 +13,7 @@ import {
 } from "./config";
 import type { Env } from "./env";
 import {
+  type Channel,
   cancelBookingRequest,
   checkAvailability,
   getBookingStatus,
@@ -56,7 +57,8 @@ async function run<T>(fn: () => Promise<T> | T) {
   }
 }
 
-export function createServer(env: Env): McpServer {
+export function createServer(env: Env, channel: Channel = "claude"): McpServer {
+  const chatgpt = channel === "chatgpt";
   const server = new McpServer(
     {
       name: "candle-night-piano",
@@ -71,7 +73,11 @@ export function createServer(env: Env): McpServer {
     {
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
       instructions:
-        "Booking assistant for Litus Piano, a Barcelona-based pianist (Candle Night Piano). Use list_services_and_rates for prices and policies, check_availability for free dates and times (Europe/Madrid), quote_performance for an exact quote, and request_booking only after the client has confirmed the details and accepted the cancellation policy. A booking request holds the date for 48 hours and returns a SumUp link to pay a 100 EUR deposit; the date is confirmed when the deposit is paid. Never invent prices, dates or policies: always take them from the tools.",
+        "Booking assistant for Litus Piano, a Barcelona-based pianist (Candle Night Piano). Use list_services_and_rates for prices and policies, check_availability for free dates and times (Europe/Madrid), quote_performance for an exact quote, and request_booking only after the client has confirmed the details and accepted the cancellation policy. " +
+        (chatgpt
+          ? "A booking request holds the date for 48 hours and notifies Litus, who emails the client a link to pay a 100 EUR deposit; the date is confirmed when the deposit is paid. "
+          : "A booking request holds the date for 48 hours and returns a SumUp link to pay a 100 EUR deposit; the date is confirmed when the deposit is paid. ") +
+        "Never invent prices, dates or policies: always take them from the tools.",
     },
   );
 
@@ -155,7 +161,9 @@ export function createServer(env: Env): McpServer {
     {
       title: "Request a booking",
       description:
-        "Creates a non-binding booking request: re-checks availability, holds the date(s) in Litus's calendar for 48 hours, notifies Litus and returns a SumUp payment link for the 100 EUR deposit that confirms the date. Only call it after the client has confirmed service, date, start time, place and contact details, and has explicitly accepted the cancellation policy. The client pays on SumUp's own page; this tool never charges anything by itself.",
+        chatgpt
+          ? "Creates a non-binding booking request: re-checks availability, holds the date(s) in Litus's calendar for 48 hours and notifies Litus, who then emails the client to confirm the details and the deposit. Only call it after the client has confirmed service, date, start time, place and contact details, and has explicitly accepted the cancellation policy. This tool never charges anything."
+          : "Creates a non-binding booking request: re-checks availability, holds the date(s) in Litus's calendar for 48 hours, notifies Litus and returns a SumUp payment link for the 100 EUR deposit that confirms the date. Only call it after the client has confirmed service, date, start time, place and contact details, and has explicitly accepted the cancellation policy. The client pays on SumUp's own page; this tool never charges anything by itself.",
       inputSchema: {
         service: serviceEnum,
         date: dateStr.describe("Performance date (first session for a residency), YYYY-MM-DD."),
@@ -177,7 +185,7 @@ export function createServer(env: Env): McpServer {
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async (args) => run(() => requestBooking(env, args)),
+    async (args) => run(() => requestBooking(env, args, channel)),
   );
 
   server.registerTool(
@@ -185,7 +193,9 @@ export function createServer(env: Env): McpServer {
     {
       title: "Get booking status",
       description:
-        "Status of a booking request (waiting for deposit, confirmed, expired or cancelled), with its dates, quote and payment link if still unpaid. Needs the booking ID and the client's email.",
+        chatgpt
+          ? "Status of a booking request (waiting for deposit, confirmed, expired or cancelled), with its dates and quote. Needs the booking ID and the client's email."
+          : "Status of a booking request (waiting for deposit, confirmed, expired or cancelled), with its dates, quote and payment link if still unpaid. Needs the booking ID and the client's email.",
       inputSchema: {
         booking_id: z.string().min(5).max(20).describe("Booking ID returned by request_booking, e.g. CNP-7K3M9QX2PA."),
         client_email: z.string().email().describe("Email used in the booking request."),

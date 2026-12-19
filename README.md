@@ -7,6 +7,13 @@ SumUp.
 
 **Server URL:** `https://mcp.candlenightpiano.com/mcp` (Streamable HTTP, no sign-in)
 
+**ChatGPT URL:** `https://mcp.candlenightpiano.com/chatgpt/mcp`: same tools, but `request_booking` never returns the
+payment link, because ChatGPT plugins may not link to a checkout page or sell services. The SumUp link is written in the
+calendar event (which Google emails to Litus) and Litus forwards it to the client; the SumUp webhook then confirms
+the booking exactly as in the Claude flow. Plugin package in [`chatgpt/`](chatgpt/) (`chatgpt/build.sh`).
+
+Listing texts for the Claude connectors directory: [`docs/directory-claude.md`](docs/directory-claude.md).
+
 ```bash
 claude mcp add --transport http candle-night-piano https://mcp.candlenightpiano.com/mcp
 ```

@@ -308,7 +308,10 @@ function fmtWhen(date: string, start: string, minutes: number): string {
   return `${WEEKDAY_NAMES[weekday(date)]} ${date}, ${start}–${timeOf(minutesOf(start) + minutes)}`;
 }
 
-export async function requestBooking(env: Env, input: BookingInput) {
+/** Where a request comes from. ChatGPT plugins may not link to a checkout, so Litus forwards the link himself. */
+export type Channel = "claude" | "chatgpt";
+
+export async function requestBooking(env: Env, input: BookingInput, channel: Channel = "claude") {
   if (!input.accept_cancellation_policy) {
     throw new UserError(
       "The client must read and accept the cancellation policy before requesting a booking. Show it to them (list_services_and_rates) and ask.",
@@ -373,8 +376,8 @@ export async function requestBooking(env: Env, input: BookingInput) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO bookings (id, created_at, status, service, hours, zone, city, country, venue_name, venue_address,
-        client_name, client_email, client_phone, organization, event_type, notes, quote_json, deposit, expires_at, last_end)
-       VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        client_name, client_email, client_phone, organization, event_type, notes, quote_json, deposit, expires_at, last_end, channel)
+       VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       now,
@@ -395,6 +398,7 @@ export async function requestBooking(env: Env, input: BookingInput) {
       q.deposit,
       expiresAt,
       lastEnd,
+      channel,
     ),
     ...sessions.map((s) =>
       env.DB.prepare("INSERT INTO booking_sessions (booking_id, date, start_ms, end_ms) VALUES (?, ?, ?, ?)").bind(id, s.date, s.start_ms, s.end_ms),
@@ -418,10 +422,16 @@ export async function requestBooking(env: Env, input: BookingInput) {
   const eventIds: string[] = [];
   let checkout: { id: string; url: string } | null = null;
   try {
+    checkout = await createCheckout(env, {
+      reference: id,
+      amount: q.deposit,
+      description: `Candle Night Piano · deposit ${id} · ${dates[0]}`,
+      validUntil: expiresAt,
+    });
     for (const [i, sess] of sessions.entries()) {
       const evId = await insertEvent(env, {
         summary: `⏳ PENDIENTE · ${s.name}${sessions.length > 1 ? ` (${i + 1}/${sessions.length})` : ""} · ${input.client_name.trim()}`,
-        description: bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal"),
+        description: bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal", checkout.url, channel),
         location: [input.venue_name, input.venue_address, input.city, input.country].filter(Boolean).join(", "),
         start: sess.start_ms,
         end: sess.end_ms,
@@ -429,14 +439,9 @@ export async function requestBooking(env: Env, input: BookingInput) {
       });
       if (evId) eventIds.push(evId);
     }
-    checkout = await createCheckout(env, {
-      reference: id,
-      amount: q.deposit,
-      description: `Candle Night Piano · deposit ${id} · ${dates[0]}`,
-      validUntil: expiresAt,
-    });
   } catch (e) {
     console.error("booking rollback", e);
+    if (checkout) await deactivateCheckout(env, checkout.id).catch(() => {});
     for (const ev of eventIds) await deleteEvent(env, ev).catch(() => {});
     await env.DB.prepare("UPDATE bookings SET status = 'failed', calendar_event_ids = ? WHERE id = ?").bind(JSON.stringify(eventIds), id).run();
     throw new UserError(
@@ -461,7 +466,7 @@ export async function requestBooking(env: Env, input: BookingInput) {
     [
       "Nueva solicitud de reserva desde el MCP de Candle Night Piano.",
       "",
-      bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal"),
+      bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal", checkout.url, channel),
       "",
       `Si no se paga la señal antes de ${epochToLocalIso(expiresAt)}, la fecha se libera sola.`,
     ].join("\n"),
@@ -474,18 +479,37 @@ export async function requestBooking(env: Env, input: BookingInput) {
     sessions: sessions.map((x) => fmtWhen(x.date, input.start_time, minutes)),
     timezone: "Europe/Madrid",
     quote: q,
-    deposit: { amount: q.deposit, currency: CURRENCY, payment_url: checkout.url },
+    deposit:
+      channel === "chatgpt"
+        ? { amount: q.deposit, currency: CURRENCY, how_to_pay: "Litus sends the deposit payment link to the client's email personally." }
+        : { amount: q.deposit, currency: CURRENCY, payment_url: checkout.url },
     hold_expires_at: epochToLocalIso(expiresAt),
-    next_steps: [
-      `Pay the ${q.deposit} EUR deposit at the payment link before ${epochToLocalIso(expiresAt)} to confirm the date.`,
-      "Litus has been notified and may contact the client to agree on the details (piano, room, repertoire).",
-      "Check the status at any time with get_booking_status using the booking ID and the client's email.",
-    ],
+    next_steps:
+      channel === "chatgpt"
+        ? [
+            `Litus has been notified and will email the client a secure link to pay the ${q.deposit} EUR deposit. The date is confirmed once it is paid, before ${epochToLocalIso(expiresAt)}.`,
+            "Litus may also contact the client to agree on the details (piano, room, repertoire).",
+            "Check the status at any time with get_booking_status using the booking ID and the client's email.",
+          ]
+        : [
+            `Pay the ${q.deposit} EUR deposit at the payment link before ${epochToLocalIso(expiresAt)} to confirm the date.`,
+            "Litus has been notified and may contact the client to agree on the details (piano, room, repertoire).",
+            "Check the status at any time with get_booking_status using the booking ID and the client's email.",
+          ],
     cancellation_policy: CANCELLATION_POLICY,
   };
 }
 
-function bookingDescription(id: string, input: BookingInput, email: string, q: Quote, expiresAt: number, status: string): string {
+function bookingDescription(
+  id: string,
+  input: BookingInput,
+  email: string,
+  q: Quote,
+  expiresAt: number,
+  status: string,
+  paymentUrl: string,
+  channel: Channel,
+): string {
   return [
     `Reserva: ${id}`,
     `Estado: ${status}`,
@@ -500,6 +524,8 @@ function bookingDescription(id: string, input: BookingInput, email: string, q: Q
     input.notes ? `Notas: ${input.notes}` : "",
     `Presupuesto: ${q.total_note} (actuación ${q.performance_fee} € + desplazamiento ${q.travel.total ?? "a presupuesto"})`,
     `Señal: ${q.deposit} € · caduca ${epochToLocalIso(expiresAt)}`,
+    `Canal: ${channel === "chatgpt" ? "ChatGPT · REENVÍA al cliente el enlace de pago de abajo" : "Claude / MCP (el cliente ya tiene el enlace)"}`,
+    `Enlace de pago de la señal: ${paymentUrl}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -509,6 +535,7 @@ function bookingDescription(id: string, input: BookingInput, email: string, q: Q
 
 interface BookingRow {
   id: string;
+  channel: string | null;
   created_at: number;
   status: string;
   service: ServiceId;
@@ -597,6 +624,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 export async function getBookingStatus(env: Env, bookingId: string, email: string) {
+  // ChatGPT requests never expose the payment link (Litus forwards it by email).
   const before = await findBooking(env, bookingId, email);
   const row = await syncBooking(env, before);
   if (row.status !== before.status) await pokeBooking(env, row.id);
@@ -614,7 +642,7 @@ export async function getBookingStatus(env: Env, bookingId: string, email: strin
     deposit: {
       amount: row.deposit,
       paid: row.status === "confirmed",
-      payment_url: row.status === "pending_payment" ? row.payment_url : null,
+      payment_url: row.status === "pending_payment" && row.channel !== "chatgpt" ? row.payment_url : null,
     },
     hold_expires_at: row.status === "pending_payment" ? epochToLocalIso(row.expires_at) : null,
   };

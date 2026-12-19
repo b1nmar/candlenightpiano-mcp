@@ -7,3 +7,4 @@ _web/
 secrets/
 wrangler-dev.pid
 candlenightpiano-mcp-*.json
+candle-night-piano-chatgpt.zip

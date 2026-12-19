@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   paid_at INTEGER,
   cancelled_at INTEGER,
   last_end INTEGER NOT NULL,
-  fake_paid INTEGER NOT NULL DEFAULT 0
+  fake_paid INTEGER NOT NULL DEFAULT 0,
+  channel TEXT NOT NULL DEFAULT 'claude'   -- claude | chatgpt
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
 CREATE INDEX IF NOT EXISTS idx_bookings_email ON bookings(client_email);
