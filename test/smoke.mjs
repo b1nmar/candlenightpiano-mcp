@@ -65,7 +65,8 @@ check(av.data?.available_days?.length >= 1, `availability ${sat}..${mon}: ${JSON
 const xmasYear = new Date().getUTCMonth() === 11 && new Date().getUTCDate() > 21 ? new Date().getUTCFullYear() + 1 : new Date().getUTCFullYear();
 const xmas = await call("check_availability", { service: "ambient", date_from: `${xmasYear}-12-25` });
 const xd = xmas.data?.available_days?.[0];
-check(!xd || (xd.holiday && xd.start_times.startsWith("11:00")), `25 Dec uses holiday hours: ${JSON.stringify(xd)}`);
+// Against production the real calendar may block part of the day, so only the holiday label is checked there.
+check(!xd || (xd.holiday && (readOnly || xd.start_times.startsWith("11:00"))), `25 Dec uses holiday hours: ${JSON.stringify(xd)}`);
 const past = await call("check_availability", { service: "ambient", date_from: "2020-01-01" });
 check(!past.isError && past.data?.available_days?.length === 0, "past date → no availability with a note");
 
