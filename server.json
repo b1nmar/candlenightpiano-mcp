@@ -5,7 +5,7 @@
   "description": "Check rates and live availability of pianist Litus Piano (Barcelona) and book with a SumUp deposit.",
   "websiteUrl": "https://mcp.candlenightpiano.com",
   "repository": { "url": "https://github.com/b1nmar/candlenightpiano-mcp", "source": "github" },
-  "version": "1.0.1",
+  "version": "1.1.0",
   "icons": [{ "src": "https://mcp.candlenightpiano.com/icon.png", "mimeType": "image/png", "sizes": ["512x512"] }],
   "remotes": [{ "type": "streamable-http", "url": "https://mcp.candlenightpiano.com/mcp" }]
 }

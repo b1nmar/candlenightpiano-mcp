@@ -29,7 +29,8 @@ version: bump `version` in `server.json`, then
 | Tool | Kind | What it does |
 |---|---|---|
 | `get_artist_info` | read | Bio, repertoire, occasions, links |
-| `list_services_and_rates` | read | Services, prices, travel zones, hours, deposit, cancellation policy |
+| `get_media` | read | Photos of real performances and the demo video (links; featured photos inline on request) |
+| `list_services_and_rates` | read | Services, prices, travel zones, hours (public holidays use weekend hours), deposit, cancellation policy |
 | `check_availability` | read | Free dates and start times, live from Litus's Google Calendar |
 | `quote_performance` | read | Deterministic price breakdown |
 | `request_booking` | write | Holds the date 48 h in the calendar (Google emails Litus), returns a SumUp payment link for the deposit |

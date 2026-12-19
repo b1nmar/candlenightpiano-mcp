@@ -25,7 +25,7 @@ async function call(name, args = {}) {
 }
 
 const { tools } = await client.listTools();
-check(tools.length === 7, `7 tools listed (${tools.map((t) => t.name).join(", ")})`);
+check(tools.length === 8, `8 tools listed (${tools.map((t) => t.name).join(", ")})`);
 for (const t of tools) {
   const a = t.annotations ?? {};
   check(Boolean(t.title) && (a.readOnlyHint === true || typeof a.destructiveHint === "boolean"), `${t.name} has title + annotations`);
@@ -34,7 +34,13 @@ for (const t of tools) {
 const info = await call("get_artist_info");
 check(info.data?.name === "Litus Piano", "artist info");
 
+const media = await call("get_media");
+check(media.data?.photos?.length >= 5 && media.data?.demo_video?.url?.endsWith(".mp4"), "media: photos + demo video links");
+const mediaImg = await client.callTool({ name: "get_media", arguments: { include_images: true } });
+check(mediaImg.content.filter((c) => c.type === "image").length === 3, "media: 3 featured photos inline");
+
 const rates = await call("list_services_and_rates");
+check(rates.data?.public_holidays?.dates?.length === 13 && rates.data?.public_holidays?.movable?.length === 6, "public holidays listed (13 fixed + Easter-based)");
 check(rates.data?.services?.find((s) => s.id === "candle_night")?.price === 300, "candle night = 300 EUR");
 
 const q1 = await call("quote_performance", { service: "candle_night", travel_zone: "catalonia" });
@@ -55,6 +61,11 @@ const mon = new Date(d.getTime() + 2 * 86400000).toISOString().slice(0, 10);
 
 const av = await call("check_availability", { service: "candle_night", date_from: sat, date_to: mon });
 check(av.data?.available_days?.length >= 1, `availability ${sat}..${mon}: ${JSON.stringify(av.data?.available_days)}`);
+// 25 Dec is a public holiday: weekend hours (from 11:00) whatever the weekday.
+const xmasYear = new Date().getUTCMonth() === 11 && new Date().getUTCDate() > 21 ? new Date().getUTCFullYear() + 1 : new Date().getUTCFullYear();
+const xmas = await call("check_availability", { service: "ambient", date_from: `${xmasYear}-12-25` });
+const xd = xmas.data?.available_days?.[0];
+check(!xd || (xd.holiday && xd.start_times.startsWith("11:00")), `25 Dec uses holiday hours: ${JSON.stringify(xd)}`);
 const past = await call("check_availability", { service: "ambient", date_from: "2020-01-01" });
 check(!past.isError && past.data?.available_days?.length === 0, "past date → no availability with a note");
 

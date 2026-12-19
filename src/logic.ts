@@ -3,6 +3,9 @@ import {
   BOOKING_RULES,
   CANCELLATION_POLICY,
   CURRENCY,
+  EASTER_HOLIDAYS,
+  HOLIDAY_HOURS,
+  HOLIDAYS,
   SCHEDULE,
   SERVICES,
   TRAVEL_ZONES,
@@ -59,6 +62,8 @@ export interface Quote {
   balance_excl_vat: number | null;
   currency: string;
   vat: string;
+  client_provides: string[];
+  format_notes: string[];
 }
 
 export function durationMinutes(service: ServiceId, hours?: number): number {
@@ -86,6 +91,18 @@ function validSessions(service: ServiceId, sessions?: number): number {
     );
   }
   return n;
+}
+
+/** What a client must know about a format before booking it. */
+export function formatNotes(service: ServiceId): string[] {
+  const notes: string[] = [];
+  if (service === "candle_night") {
+    notes.push(
+      "Candle Night needs a dark or dimmed room lit by candles: best after sunset or indoors with the lights off. For a daytime event, the live piano ambience service fits better.",
+    );
+  }
+  notes.push(`The client provides the piano (${SERVICES[service].client_provides[0]}).`);
+  return notes;
 }
 
 export function quote(service: ServiceId, zone: TravelZoneId, hours?: number, sessions?: number): Quote {
@@ -122,6 +139,8 @@ export function quote(service: ServiceId, zone: TravelZoneId, hours?: number, se
     balance_excl_vat: total === null ? null : total - BOOKING_RULES.deposit_eur,
     currency: CURRENCY,
     vat: VAT_NOTE,
+    client_provides: s.client_provides,
+    format_notes: formatNotes(service),
   };
 }
 
@@ -130,8 +149,51 @@ export function quote(service: ServiceId, zone: TravelZoneId, hours?: number, se
 interface DayAvailability {
   date: string;
   weekday: string;
+  holiday?: string;
   start_times: string[];
 }
+
+/** Easter Sunday (Gregorian, anonymous algorithm) as "YYYY-MM-DD". */
+export function easterSunday(year: number): string {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Movable holidays of a year: date → name. */
+export function easterHolidays(year: number): Record<string, string> {
+  const easter = easterSunday(year);
+  const out: Record<string, string> = {};
+  for (const [offset, name] of Object.entries(EASTER_HOLIDAYS)) out[addDays(easter, Number(offset))] = name;
+  return out;
+}
+
+/** Name of the public holiday on a date (fixed or Easter-based), if any. */
+export function holidayName(date: string): string | undefined {
+  return HOLIDAYS[date.slice(5)] ?? easterHolidays(Number(date.slice(0, 4)))[date];
+}
+
+/** Working hours on a date: the weekday's, or the weekend ones on a public holiday. */
+export function hoursFor(date: string): { start: string; end: string } | undefined {
+  return holidayName(date) ? HOLIDAY_HOURS : SCHEDULE[weekday(date)];
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "25 December" for "12-25". */
+export function holidayLabel(mmdd: string): string {
+  const [m, d] = mmdd.split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}
+
+export const SCHEDULE_TEXT =
+  "Monday to Friday 18:00–23:00; Saturday, Sunday and public holidays (" +
+  Object.keys(HOLIDAYS).map(holidayLabel).join(", ") +
+  ", plus Good Friday, Easter Monday and Whit Monday" +
+  `) ${HOLIDAY_HOURS.start}–${HOLIDAY_HOURS.end} (performance must end by 23:00).`;
 
 function bookableWindow(now = Date.now()): { first: string; last: string } {
   const today = todayLocal(now);
@@ -186,14 +248,14 @@ function slotFree(busy: Busy, date: string, start: string, minutes: number): boo
 }
 
 function withinSchedule(date: string, start: string, minutes: number): boolean {
-  const w = SCHEDULE[weekday(date)];
+  const w = hoursFor(date);
   if (!w) return false;
   const st = minutesOf(start);
   return st >= minutesOf(w.start) && st + minutes <= minutesOf(w.end);
 }
 
 function candidateStarts(date: string, minutes: number): string[] {
-  const w = SCHEDULE[weekday(date)];
+  const w = hoursFor(date);
   if (!w) return [];
   const out: string[] = [];
   for (let t = minutesOf(w.start); t + minutes <= minutesOf(w.end); t += BOOKING_RULES.slot_step_minutes) out.push(timeOf(t));
@@ -242,7 +304,7 @@ export async function checkAvailability(
     const busy = await loadBusy(env, from, until);
     for (let d = from; daysBetween(d, until) >= 0; d = addDays(d, 1)) {
       const starts = candidateStarts(d, minutes).filter((t) => slotFree(busy, d, t, minutes));
-      if (starts.length) days.push({ date: d, weekday: WEEKDAY_NAMES[weekday(d)], start_times: starts });
+      if (starts.length) days.push({ date: d, weekday: WEEKDAY_NAMES[weekday(d)], holiday: holidayName(d), start_times: starts });
       else unavailable++;
     }
   }
@@ -256,9 +318,16 @@ export async function checkAvailability(
     duration_minutes: minutes,
     timezone: "Europe/Madrid",
     range: { from: dateFrom, to },
-    available_days: days.map((d) => ({ date: d.date, weekday: d.weekday, start_times: summarizeTimes(d.start_times) })),
+    available_days: days.map((d) => ({
+      date: d.date,
+      weekday: d.weekday,
+      ...(d.holiday ? { holiday: `${d.holiday}: weekend hours` } : {}),
+      start_times: summarizeTimes(d.start_times),
+    })),
     unavailable_days: unavailable,
-    schedule: "Monday to Friday 18:00–23:00; Saturday and Sunday 11:00–23:00 (performance must end by 23:00).",
+    schedule: SCHEDULE_TEXT,
+    start_time_step: `Performances start on the hour or half hour (every ${BOOKING_RULES.slot_step_minutes} minutes) within each range.`,
+    format_notes: formatNotes(service),
     notes,
     disclaimer:
       "Availability is live from Litus's calendar but only guaranteed once the deposit of a booking request is paid.",
@@ -336,9 +405,10 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
     if (daysBetween(win.first, d) < 0) throw new UserError(`Bookings need at least ${BOOKING_RULES.min_notice_days} days' notice; the earliest date is ${win.first}.`);
     if (daysBetween(d, win.last) < 0) throw new UserError(`Bookings are accepted until ${win.last}.`);
     if (!withinSchedule(d, input.start_time, minutes)) {
-      const w = SCHEDULE[weekday(d)];
+      const w = hoursFor(d)!;
+      const day = holidayName(d) ?? WEEKDAY_NAMES[weekday(d)];
       throw new UserError(
-        `${fmtWhen(d, input.start_time, minutes)} is outside Litus's hours for ${WEEKDAY_NAMES[weekday(d)]} (${w.start}–${w.end}; the performance must end by ${w.end}).`,
+        `${fmtWhen(d, input.start_time, minutes)} is outside Litus's hours for ${day} (${w.start}–${w.end}; the performance must end by ${w.end}).`,
       );
     }
   }

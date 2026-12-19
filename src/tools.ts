@@ -5,6 +5,9 @@ import {
   ARTIST,
   BOOKING_RULES,
   CANCELLATION_POLICY,
+  HOLIDAY_HOURS,
+  HOLIDAYS,
+  MEDIA,
   PAYMENT_NOTE,
   SCHEDULE,
   SERVICES,
@@ -17,13 +20,15 @@ import {
   cancelBookingRequest,
   checkAvailability,
   getBookingStatus,
+  easterHolidays,
+  holidayLabel,
   quote,
   requestBooking,
   UserError,
 } from "./logic";
 import { WEEKDAY_NAMES } from "./time";
 
-export const SERVER_VERSION = "1.0.1";
+export const SERVER_VERSION = "1.1.0";
 
 const serviceEnum = z
   .enum(["candle_night", "ambient", "hourly", "residency"])
@@ -47,6 +52,33 @@ function fail(e: unknown) {
   const msg = e instanceof UserError ? e.message : "Something went wrong on the booking server. Please try again in a few minutes, or contact Litus through https://candlenightpiano.com.";
   if (!(e instanceof UserError)) console.error(e);
   return { isError: true, content: [{ type: "text" as const, text: msg }] };
+}
+
+type Content =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The featured photos as inline images, fetched from the website (cached at the edge for a day). */
+async function featuredImages(): Promise<Content[]> {
+  const out: Content[] = [];
+  for (const p of MEDIA.photos.filter((x) => x.featured)) {
+    try {
+      const r = await fetch(p.url, { cf: { cacheTtl: 86400, cacheEverything: true } } as RequestInit);
+      if (!r.ok) throw new Error(`${p.url}: HTTP ${r.status}`);
+      const data = toBase64(new Uint8Array(await r.arrayBuffer()));
+      out.push({ type: "text", text: `Photo "${p.id}": ${p.caption}` });
+      out.push({ type: "image", data, mimeType: r.headers.get("content-type") ?? "image/jpeg" });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return out;
 }
 
 async function run<T>(fn: () => Promise<T> | T) {
@@ -94,6 +126,27 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
   );
 
   server.registerTool(
+    "get_media",
+    {
+      title: "Get photos and demo video",
+      description:
+        "Photos of real Candle Night performances and of Litus, and a short demo video with sound, as public links from candlenightpiano.com (with captions and sizes). Use it when the client wants to see or hear what the show is like. Set include_images to also get the 3 featured photos inline.",
+      inputSchema: {
+        include_images: z
+          .boolean()
+          .optional()
+          .describe("true to also receive the 3 featured photos inline as images (a larger response). Default false: links only."),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ include_images }) => {
+      const result = ok(MEDIA);
+      if (!include_images) return result;
+      return { content: [...result.content, ...(await featuredImages())] as Content[] };
+    },
+  );
+
+  server.registerTool(
     "list_services_and_rates",
     {
       title: "List services and rates",
@@ -108,6 +161,15 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         services: Object.values(SERVICES),
         travel_zones: Object.values(TRAVEL_ZONES),
         working_hours: Object.entries(SCHEDULE).map(([d, w]) => ({ weekday: WEEKDAY_NAMES[Number(d)], from: w.start, until: w.end })),
+        public_holidays: {
+          note: "These dates follow the weekend hours, whatever the weekday.",
+          from: HOLIDAY_HOURS.start,
+          until: HOLIDAY_HOURS.end,
+          dates: Object.entries(HOLIDAYS).map(([d, name]) => ({ date: holidayLabel(d), name })),
+          movable: [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1].flatMap((y) =>
+            Object.entries(easterHolidays(y)).map(([date, name]) => ({ date, name })),
+          ),
+        },
         timezone: "Europe/Madrid",
         booking_rules: {
           min_notice_days: BOOKING_RULES.min_notice_days,

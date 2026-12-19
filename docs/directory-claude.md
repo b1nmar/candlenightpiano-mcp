@@ -64,6 +64,7 @@ Los textos van en inglés (el directorio es global). Límites entre paréntesis.
 | Tool | Title | readOnly | destructive | openWorld |
 |---|---|---|---|---|
 | get_artist_info | Get artist info | true | false | false |
+| get_media | Get photos and demo video | true | false | false |
 | list_services_and_rates | List services and rates | true | false | false |
 | check_availability | Check availability | true | false | false |
 | quote_performance | Quote a performance | true | false | false |

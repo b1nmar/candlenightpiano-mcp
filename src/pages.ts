@@ -57,6 +57,7 @@ Connect it to Claude, ChatGPT or any MCP client to check his rates, see his free
 <table>
 <tr><th>Tool</th><th>What it does</th></tr>
 <tr><td><code>get_artist_info</code></td><td>Biography, repertoire and links.</td></tr>
+<tr><td><code>get_media</code></td><td>Photos of real performances and a short demo video.</td></tr>
 <tr><td><code>list_services_and_rates</code></td><td>Services, prices, travel fees, hours, deposit and cancellation policy.</td></tr>
 <tr><td><code>check_availability</code></td><td>Free dates and start times, read live from Litus's calendar.</td></tr>
 <tr><td><code>quote_performance</code></td><td>Exact price breakdown for a service and place.</td></tr>

@@ -29,6 +29,7 @@ export const ARTIST = {
     "Richard Clayderman",
     "Film soundtracks",
     "Contemporary minimalism",
+    "International Christmas carols",
   ],
   occasions: [
     "Weddings and anniversaries",
@@ -175,6 +176,36 @@ export const SCHEDULE: Record<number, { start: string; end: string }> = {
   6: { start: "11:00", end: "23:00" },
 };
 
+/**
+ * Public holidays in Barcelona (Spain + Catalonia + the city), as MM-DD every year. They follow the weekend hours
+ * whatever the weekday. Add or remove a date here and availability, booking checks and list_services_and_rates follow.
+ */
+export const HOLIDAYS: Record<string, string> = {
+  "01-01": "New Year's Day",
+  "01-06": "Epiphany (Reis)",
+  "05-01": "Labour Day",
+  "06-24": "St John's Day (Sant Joan)",
+  "08-15": "Assumption Day",
+  "09-11": "National Day of Catalonia (Diada)",
+  "09-24": "La Mercè (Barcelona)",
+  "10-12": "Spanish National Day",
+  "11-01": "All Saints' Day",
+  "12-06": "Constitution Day",
+  "12-08": "Immaculate Conception",
+  "12-25": "Christmas Day",
+  "12-26": "St Stephen's Day (Sant Esteve)",
+};
+
+/** Holidays that move with Easter Sunday: days from Easter Sunday → name. */
+export const EASTER_HOLIDAYS: Record<number, string> = {
+  [-2]: "Good Friday",
+  1: "Easter Monday",
+  50: "Whit Monday (Segona Pasqua, Barcelona)",
+};
+
+/** Hours on the HOLIDAYS above: the weekend ones. */
+export const HOLIDAY_HOURS = SCHEDULE[6];
+
 export const BOOKING_RULES = {
   /** Minimum notice between today and the first performance. */
   min_notice_days: 3,
@@ -211,3 +242,44 @@ export const CANCELLATION_POLICY = [
 
 export const PAYMENT_NOTE =
   "The deposit is paid on a SumUp secure payment page (card, Apple Pay or Google Pay). The MCP server never sees card details.";
+
+// Photos and demo video served by the website (repo b1nmar/LitusPiano, folder assets/).
+// Only media of real performances or of Litus himself; the AI-generated hero clips are left out on purpose.
+const SITE = "https://candlenightpiano.com";
+
+export interface Photo {
+  id: string;
+  url: string;
+  caption: string;
+  width: number;
+  height: number;
+  /** Sent inline as an image when get_media is asked for images. */
+  featured: boolean;
+}
+
+export const MEDIA = {
+  note:
+    "Photos of real Candle Night performances. The audience is artistically treated so nobody can be recognised; Litus appears as himself.",
+  photos: [
+    { id: "venue-candles", url: `${SITE}/assets/img/venue-candles.jpg`, caption: "The room, minutes before", width: 2000, height: 1500, featured: true },
+    { id: "first-notes", url: `${SITE}/assets/img/artist-1.jpg`, caption: "The first notes", width: 1125, height: 1500, featured: false },
+    { id: "concert-live", url: `${SITE}/assets/img/concert-live.jpg`, caption: "The magic, live", width: 1900, height: 1425, featured: true },
+    { id: "audience-full", url: `${SITE}/assets/img/audience-full.jpg`, caption: "The audience, spellbound", width: 1900, height: 1425, featured: false },
+    { id: "audience-night", url: `${SITE}/assets/img/audience-2.jpg`, caption: "A night no one forgets", width: 1900, height: 1425, featured: false },
+    { id: "artist-portrait", url: `${SITE}/assets/img/artist-portrait.jpg`, caption: "Litus at the piano", width: 900, height: 1200, featured: false },
+    { id: "artist-closeup", url: `${SITE}/assets/img/artist-closeup.jpg`, caption: "Litus, portrait by candlelight", width: 1000, height: 1302, featured: true },
+  ] satisfies Photo[],
+  demo_video: {
+    title: "Candle Night Piano: what it sounds like",
+    description: "A few seconds of a real Candle Night: Litus playing live by candlelight, with sound.",
+    url: `${SITE}/assets/video/candle-teaser.mp4`,
+    poster: `${SITE}/assets/video/candle-poster.jpg`,
+    mime_type: "video/mp4",
+    duration_seconds: 7.6,
+    width: 900,
+    height: 900,
+    has_sound: true,
+  },
+  more_videos: "https://www.youtube.com/@LitusPiano",
+  website_gallery: `${SITE}/#galeria`,
+};
