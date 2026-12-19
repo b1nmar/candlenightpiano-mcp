@@ -134,7 +134,18 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
   Plus), subir el ZIP en platform.openai.com/plugins, y poner el token de dominio en la var `OPENAI_APPS_CHALLENGE`
   (ruta `/.well-known/openai-apps-challenge` ya programada).
 
-## Pendientes
+## Pendientes (al 19-dic-2026)
 
-1. Conseguir plan de pago (pase de invitado o Pro) → enviar la solicitud al directorio de Claude desde la cuenta «Litus Piano».
-2. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
+1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
+2. Resto de perfiles fuera de la web: Apple Business Connect, Bing Places, Bodas.net, Zankyou, bios de YouTube/TikTok.
+3. Conseguir plan de pago (pase de invitado o Pro) → enviar la solicitud al directorio de Claude desde la cuenta «Litus Piano».
+4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
+5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments) y el smoke `--read-only` de producción del
+   MCP v1.3.0 (el bloqueo de LaLiga impedía llegar a Cloudflare desde casa; sí se vio la 1.3.0 desde fuera con
+   `POST https://isitagentready.com/api/scan`). Repetir `node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only`.
+6. Sin comprobar si en Workers Builds quedó desactivado «Builds for non-production branches» (las ramas `release/*`
+   solo subirían versiones de vista previa, sin efecto con `preview_urls: false`).
+
+**Bloqueo de LaLiga**: durante los partidos los operadores españoles bloquean IP compartidas de Cloudflare; la web y el
+MCP no abren desde España en esos operadores (sí desde fuera y para los bots de IA). Decidido aceptarlo. Antes de
+depurar un «no carga» en fin de semana, mirar https://hayahora.futbol.
