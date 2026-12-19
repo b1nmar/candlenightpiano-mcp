@@ -13,7 +13,7 @@ pagando una señal con SumUp. Lo pidió Litus el 19-dic-2026. Arranca del spec
   `https://mcp.candlenightpiano.com/chatgpt/mcp` (canal ChatGPT, sin enlace de pago). Página de ayuda `/`, `/privacy`,
   `/terms`, iconos `/icon.png` `/icon.svg` `/favicon.ico` (carpeta `public/`, assets estáticos del Worker).
 - **Repo:** público `b1nmar/candlenightpiano-mcp` (esta carpeta). La web es otro repo, `b1nmar/LitusPiano`, clonado en
-  `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.1.0**.
+  `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.2.0**.
 
 ## Reglas de negocio (fuente de verdad: `src/config.ts`)
 
@@ -53,6 +53,25 @@ disponibilidad, ciclo de vida), `src/tools.ts` (8 herramientas con title + annot
   enlace de pago (OpenAI prohíbe vender servicios y enlazar a checkout); Litus lo reenvía desde el email de Google.
 - D1 `candlenightpiano-mcp` (id en `wrangler.jsonc`): `schema.sql` + `migrations/`.
 
+## Páginas en vivo y descubrimiento por agentes (v1.2.0, 19-dic-2026)
+
+Para asistentes que **navegan** sin tener el MCP instalado (ChatGPT, Claude, Grok, Perplexity, Gemini): `src/web.ts`.
+- `/availability` (`/disponibilidad`): fechas libres en vivo (60 días, `?service=&hours=&from=&to=`), con enlace
+  «Book» prerrellenado por día. Caché de 5 min en el edge (no martillear Google). `/quote` (`/presupuesto`).
+- `/book` (`/reservar`): formulario web → `requestBooking(..., "web")` → página con botón de pago SumUp. Canal
+  `web` en D1 y en el evento del calendario. Honeypot `website`; mismos límites antiabuso.
+- `/api/availability`, `/api/quote` (JSON, CORS abierto), `/openapi.json`.
+- Todas las páginas responden en Markdown con `Accept: text/markdown` (`/`, `/availability`, `/quote`) y llevan
+  cabecera `Link` (api-catalog, ai-catalog, service-desc, service-doc, describedby) y `Vary: Accept`.
+- Descubrimiento (`src/agent.ts`): `/robots.txt` (Content-Signal todo `yes`, Agentmap), `/sitemap.xml`, `/llms.txt`,
+  `/mcp/server-card` (SEP-2127; también `/.well-known/mcp/server-card.json` y `/.well-known/mcp.json`),
+  `/.well-known/ai-catalog.json` (ARD), `/.well-known/api-catalog` (RFC 9727), `/.well-known/agent-skills/index.json`
+  + `book-litus-piano/SKILL.md` (digest calculado al vuelo).
+- Cloudflare Agent Readiness (`curl -X POST https://isitagentready.com/api/scan -H 'Content-Type: application/json'
+  -d '{"url":"https://mcp.candlenightpiano.com"}'`): **nivel 4/5** (antes 0). El 5 pediría OAuth/A2A/Web Bot Auth: no
+  aplica a un servidor sin login. La web (GitHub Pages) está en nivel 2: para el 4 le falta Markdown y cabeceras `Link`,
+  que exigen pasar el dominio por el proxy de Cloudflare (pendiente de decisión de Litus).
+
 ## Secretos (Cloudflare, `npx wrangler secret put NAME`)
 
 `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CALENDAR_ID` (Actuaciones), `GOOGLE_BUSY_CALENDAR_IDS` (principal),
@@ -82,7 +101,7 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 
 ## Publicación
 
-- **Registro oficial MCP:** `com.candlenightpiano/booking` v1.1.0, verificado por dominio (clave pública en
+- **Registro oficial MCP:** `com.candlenightpiano/booking` v1.2.0, verificado por dominio (clave pública en
   `https://candlenightpiano.com/.well-known/mcp-registry-auth`). Nueva versión: subir `version` en `server.json` y
   `mcp-publisher login http --domain candlenightpiano.com --private-key-file secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
   Ojo: el buscador de Plugins de claude.ai **no** consulta este registro.
