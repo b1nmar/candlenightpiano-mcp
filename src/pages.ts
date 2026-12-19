@@ -108,8 +108,8 @@ export function privacyPage(): string {
 
 <h2>Who processes it</h2>
 <ul>
-<li><b>Cloudflare</b> (hosting, database and the notification email to Litus).</li>
-<li><b>Google</b> (Litus's Google Calendar, where the booking is noted).</li>
+<li><b>Cloudflare</b> (hosting and database).</li>
+<li><b>Google</b> (Litus's Google Calendar, where the booking is noted and which notifies Litus by email).</li>
 <li><b>SumUp</b> (payment of the deposit, under its own privacy policy).</li>
 </ul>
 <p>Some of these providers may process data outside the European Economic Area under the safeguards required by the GDPR.</p>

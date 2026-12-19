@@ -19,7 +19,7 @@ claude mcp add --transport http candle-night-piano https://mcp.candlenightpiano.
 | `list_services_and_rates` | read | Services, prices, travel zones, hours, deposit, cancellation policy |
 | `check_availability` | read | Free dates and start times, live from Litus's Google Calendar |
 | `quote_performance` | read | Deterministic price breakdown |
-| `request_booking` | write | Holds the date 48 h in the calendar, notifies Litus, returns a SumUp payment link for the deposit |
+| `request_booking` | write | Holds the date 48 h in the calendar (Google emails Litus), returns a SumUp payment link for the deposit |
 | `get_booking_status` | read | Status of a request (booking ID + email) |
 | `cancel_booking_request` | write, destructive | Cancels an unpaid request and deactivates its payment link |
 
@@ -47,7 +47,6 @@ Deposit 100 €, deducted from the invoice. Refunded if the client cancels more 
 ```
 Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar (free/busy of the main calendar; events in Actuaciones)
                                 │            ──▶ SumUp Hosted Checkout (deposit)
-                                │            ──▶ Cloudflare Email Routing (email to Litus)
                                 ├── D1 (booking requests)
                                 └── one Workflow per booking: waits for the payment event (48 h timeout), then the privacy purge
 ```
@@ -55,7 +54,7 @@ Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar 
 Event driven, no polling and no cron. A booking request is non-binding: it creates yellow `⏳ PENDIENTE` events in
 the calendar, a SumUp checkout and a durable **Cloudflare Workflow** for that booking. The workflow sleeps on
 `waitForEvent` until SumUp's webhook (or the client's return page, a status query or a cancellation) wakes it; it then
-asks SumUp for the real status. Paid → the events turn green `✅ CONFIRMADA` and Litus gets an email. If no payment
+asks SumUp for the real status. Paid → the events turn green `✅ CONFIRMADA`. If no payment
 arrives within 48 h, the workflow's own timeout releases the date. Afterwards it sleeps until the privacy deadline and
 deletes (unpaid) or anonymises (confirmed) the personal data.
 
@@ -73,7 +72,9 @@ node test/smoke.mjs http://localhost:8787/mcp
 1. `npx wrangler login`
 2. `npx wrangler d1 create candlenightpiano-mcp` → put the `database_id` in `wrangler.jsonc`, then
    `npx wrangler d1 execute candlenightpiano-mcp --remote --file schema.sql`
-3. Cloudflare dashboard → candlenightpiano.com → Email → Email Routing: enable it and verify the destination address.
+3. Notifications: in the settings of the *Actuaciones* calendar → *Other notifications*, set *New events*, *Changed
+   events* and *Canceled events* to *Email*. Google then emails Litus on every new request, payment and expiry
+   (event driven, no email service needed).
 4. Google Cloud: project → enable the Google Calendar API → service account → JSON key. In Google Calendar, create an
    *Actuaciones* calendar and share it with the service account email with *Make changes to events*; share the main
    calendar with *See only free/busy (hide details)*.
@@ -85,7 +86,6 @@ node test/smoke.mjs http://localhost:8787/mcp
    npx wrangler secret put GOOGLE_BUSY_CALENDAR_IDS    # main calendar ID(s), comma-separated
    npx wrangler secret put SUMUP_API_KEY
    npx wrangler secret put SUMUP_MERCHANT_CODE
-   npx wrangler secret put NOTIFY_TO
    ```
 7. `npm run deploy` → `node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only`
 
