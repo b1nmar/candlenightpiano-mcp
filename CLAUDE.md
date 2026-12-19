@@ -13,7 +13,7 @@ pagando una señal con SumUp. Lo pidió Litus el 19-dic-2026. Arranca del spec
   `https://mcp.candlenightpiano.com/chatgpt/mcp` (canal ChatGPT, sin enlace de pago). Página de ayuda `/`, `/privacy`,
   `/terms`, iconos `/icon.png` `/icon.svg` `/favicon.ico` (carpeta `public/`, assets estáticos del Worker).
 - **Repo:** público `b1nmar/candlenightpiano-mcp` (esta carpeta). La web es otro repo, `b1nmar/LitusPiano`, clonado en
-  `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.2.0**.
+  `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.3.0**.
 
 ## Reglas de negocio (fuente de verdad: `src/config.ts`)
 
@@ -21,7 +21,16 @@ Decididas por Litus el 19-dic-2026. Cambiar un precio u horario = editar `src/co
 de `_web/index.html` y `_web/llms.txt` si cambian precios/horario/servicios).
 
 - Servicios: Candle Night 300 €/45 min · ambiente sin velas 200 €/45 min · por horas 180 €/h (1–4 h, tramos de 0,5) ·
-  pianista residente 150 €/sesión de 1 h, 4–12 semanales. El cliente pone piano (y velas/sala oscura en Candle Night).
+  pianista residente 150 €/sesión de 1 h. El cliente pone piano (y velas/sala oscura en Candle Night), **salvo en la
+  residencia**.
+- **Pianista residente con piano incluido** (el servicio que Litus quiere potenciar; decidido el 19-dic-2026): Litus
+  instala su piano de cola digital negro lacado (135 cm de ancho, 1 m de fondo; 3 altavoces, sin PA en salas
+  pequeñas/medianas) en el hotel/local y se queda allí mientras dure. Sin coste de piano ni de traslado (ida y vuelta;
+  gratis en BCN ciudad, incluido en el desplazamiento fuera). Compromiso mínimo **2 sesiones al mes**, sin permanencia:
+  cualquiera de las partes lo deja cuando quiera. El local pone enchufe y, solo en espacios grandes, PA. Opción con el
+  piano del local al mismo precio. «Plazas limitadas» (hay un solo piano: **no explicar el motivo en público**).
+  Reserva por MCP = primer bloque de 2–12 sesiones, `every_weeks` 1 o 2 (por defecto 2), `piano` litus|venue.
+  Las condiciones sin compromiso que se ofrecieron a un hotel concreto son exclusivas: no publicarlas.
 - Desplazamiento por franjas (por sesión en residencias): BCN ciudad 0 · provincia BCN +40 · resto Cataluña +90 ·
   resto España +200 + alojamiento · Europa a presupuesto.
 - Horario Europe/Madrid: L–V 18–23, S–D y **festivos** 11–23 (13 fijos + Viernes Santo, Lunes de Pascua y Segona Pasqua
@@ -110,7 +119,7 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 
 ## Publicación
 
-- **Registro oficial MCP:** `com.candlenightpiano/booking` v1.2.0, verificado por dominio (clave pública en
+- **Registro oficial MCP:** `com.candlenightpiano/booking` v1.3.0, verificado por dominio (clave pública en
   `https://candlenightpiano.com/.well-known/mcp-registry-auth`). Nueva versión: subir `version` en `server.json` y
   `mcp-publisher login http --domain candlenightpiano.com --private-key-file secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
   Ojo: el buscador de Plugins de claude.ai **no** consulta este registro.

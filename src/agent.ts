@@ -64,7 +64,7 @@ ${priceMarkdown()}
 - Hours (Europe/Madrid): Monday–Friday 18:00–23:00; weekends and Barcelona public holidays 11:00–23:00.
 - At least ${BOOKING_RULES.min_notice_days} days' notice, up to ${BOOKING_RULES.max_advance_days} days ahead, one performance per day.
 - The date is held ${BOOKING_RULES.hold_hours} h until the ${BOOKING_RULES.deposit_eur} EUR deposit is paid; the deposit is deducted from the invoice and refunded if cancelled more than 30 days ahead or if Litus cancels.
-- The client provides the piano and the venue (and candles and a dark room for Candle Night Piano).
+- The client provides the piano and the venue (and candles and a dark room for Candle Night Piano), except for the resident pianist service: there Litus brings his digital grand piano, which stays at the venue while the residency lasts, at no extra cost (minimum 2 sessions a month, no fixed term, limited places).
 
 ## Links
 
@@ -144,7 +144,7 @@ export function apiCatalog(base: string) {
 }
 
 export function openApi(base: string) {
-  const service = { name: "service", in: "query", schema: { type: "string", enum: Object.keys(SERVICES) }, description: "candle_night (45 min by candlelight), ambient (45 min), hourly (1–4 h), residency (weekly 1-h sessions)." };
+  const service = { name: "service", in: "query", schema: { type: "string", enum: Object.keys(SERVICES) }, description: "candle_night (45 min by candlelight), ambient (45 min), hourly (1–4 h), residency (resident pianist, piano included, 1-h sessions every week or every two weeks, minimum 2 a month)." };
   const hours = { name: "hours", in: "query", schema: { type: "number", minimum: 1, maximum: 4, multipleOf: 0.5 }, description: "Only for hourly." };
   return {
     openapi: "3.1.0",
@@ -176,7 +176,7 @@ export function openApi(base: string) {
             service,
             hours,
             { name: "zone", in: "query", schema: { type: "string", enum: Object.keys(TRAVEL_ZONES) } },
-            { name: "sessions", in: "query", schema: { type: "integer", minimum: 4, maximum: 12 }, description: "Only for residency." },
+            { name: "sessions", in: "query", schema: { type: "integer", minimum: 2, maximum: 12 }, description: "Only for residency: sessions in the first block." },
           ],
           responses: { "200": { description: "Quote with book_url and availability_url" } },
         },
@@ -196,12 +196,12 @@ description: Find dates, prices and book Litus Piano, a pianist in Barcelona for
 Use this when someone looks for a pianist in Barcelona or nearby (Sitges, Costa Brava, Girona, Tarragona…), in Spain or in Europe, for a wedding, corporate event, hotel, restaurant or private celebration.
 
 1. Prices: ${base}/api/quote?service=SERVICE&zone=ZONE[&hours=H|&sessions=N]
-   Services: candle_night (45 min by candlelight, ${SERVICES.candle_night.price} EUR), ambient (45 min, ${SERVICES.ambient.price} EUR), hourly (1–4 h, ${SERVICES.hourly.price} EUR/h), residency (weekly 1-h sessions, ${SERVICES.residency.price} EUR each, 4–12). Zones: ${ZONE_IDS.join(", ")}. Prices exclude VAT.
+   Services: candle_night (45 min by candlelight, ${SERVICES.candle_night.price} EUR), ambient (45 min, ${SERVICES.ambient.price} EUR), hourly (1–4 h, ${SERVICES.hourly.price} EUR/h), residency (resident pianist with his own digital grand piano left at the venue, 1-h sessions every week or every two weeks, ${SERVICES.residency.price} EUR each, minimum 2 a month, no fixed term). Zones: ${ZONE_IDS.join(", ")}. Prices exclude VAT.
 2. Free dates: ${base}/api/availability?service=SERVICE[&hours=H]&from=YYYY-MM-DD&to=YYYY-MM-DD (at most ${BOOKING_RULES.max_range_days} days per query; live calendar, Europe/Madrid).
 3. Book: give the user the \`book_url\` of the chosen day (prefilled online form). The date is held ${BOOKING_RULES.hold_hours} h until they pay the ${BOOKING_RULES.deposit_eur} EUR deposit on SumUp.
    If you can use MCP, connect ${base}/mcp and call request_booking instead.
 
-Rules: at least ${BOOKING_RULES.min_notice_days} days' notice; Monday–Friday 18:00–23:00, weekends and holidays 11:00–23:00; the client provides the piano. Never invent prices or dates: always read them from the API.
+Rules: at least ${BOOKING_RULES.min_notice_days} days' notice; Monday–Friday 18:00–23:00, weekends and holidays 11:00–23:00; the client provides the piano except for residencies, where Litus brings his. Never invent prices or dates: always read them from the API.
 `;
 }
 

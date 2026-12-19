@@ -220,7 +220,7 @@ ${body}
 }
 
 export function quoteMarkdown(base: string, q: QuoteQuery, asked: boolean): string {
-  const head = `# Litus Piano · quote\n\nQuery: ${base}/quote?service=candle_night|ambient|hourly|residency&zone=${ZONE_IDS.join("|")}&hours=1-4&sessions=4-12\n`;
+  const head = `# Litus Piano · quote\n\nQuery: ${base}/quote?service=candle_night|ambient|hourly|residency&zone=${ZONE_IDS.join("|")}&hours=1-4&sessions=2-12\n`;
   if (!asked) return `${head}\n${priceMarkdown()}`;
   try {
     const r = quoteJson(base, q);
@@ -236,7 +236,7 @@ type FormValues = Record<string, string>;
 
 export function bookFormValues(p: URLSearchParams): FormValues {
   const v: FormValues = {};
-  for (const k of ["service", "hours", "sessions", "date", "time", "zone", "city", "country", "venue", "name", "email", "phone", "organization", "event_type", "notes"]) {
+  for (const k of ["service", "hours", "sessions", "every_weeks", "piano", "date", "time", "zone", "city", "country", "venue", "name", "email", "phone", "organization", "event_type", "notes"]) {
     const x = p.get(k);
     if (x) v[k] = x.slice(0, 500);
   }
@@ -256,7 +256,9 @@ ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
 <form method="post" action="/book" class="book" toolname="book_litus_piano" tooldescription="Request a booking with pianist Litus Piano and get the SumUp deposit link">
 <label>Servicio · Service<br><select name="service">${SERVICE_IDS.map((id) => `<option value="${id}"${id === service ? " selected" : ""}>${esc(serviceLabel(id))}</option>`).join("")}</select></label>
 ${f("hours", "Horas · Hours (hourly, 1–4)", "number", 'min="1" max="4" step="0.5"')}
-${f("sessions", `Sesiones semanales · Weekly sessions (residency, ${SERVICES.residency.min_sessions}–${SERVICES.residency.max_sessions})`, "number", `min="${SERVICES.residency.min_sessions}" max="${SERVICES.residency.max_sessions}"`)}
+${f("sessions", `Sesiones del primer bloque · Sessions in the first block (residency, ${SERVICES.residency.min_sessions}–${SERVICES.residency.max_sessions})`, "number", `min="${SERVICES.residency.min_sessions}" max="${SERVICES.residency.max_sessions}"`)}
+<label>Frecuencia · Frequency (residency)<br><select name="every_weeks"><option value="2"${v.every_weeks === "1" ? "" : " selected"}>Cada 2 semanas · Every two weeks</option><option value="1"${v.every_weeks === "1" ? " selected" : ""}>Cada semana · Every week</option></select></label>
+<label>Piano (residency)<br><select name="piano"><option value="litus"${v.piano === "venue" ? "" : " selected"}>Incluido: Litus trae su piano de cola digital · Included: Litus brings his digital grand piano</option><option value="venue"${v.piano === "venue" ? " selected" : ""}>El del local · The venue's own piano</option></select></label>
 ${f("date", "Fecha · Date", "date", "required")}
 ${f("time", "Hora de inicio · Start time (Europe/Madrid)", "time", 'required step="1800"')}
 <label>Zona · Place<br><select name="zone">${ZONE_IDS.map((id) => `<option value="${id}"${id === zone ? " selected" : ""}>${esc(zoneLabel(id))}</option>`).join("")}</select></label>
@@ -274,7 +276,7 @@ ${f("event_type", "Tipo de evento · Event (wedding, dinner, hotel…)")}
 <label class="check"><input type="checkbox" name="accept" value="yes" required> Acepto la política de cancelación · I accept the cancellation policy</label>
 <button>Reservar y pagar la señal · Book and pay the deposit</button>
 </form>
-<p class="muted">${esc(VAT_NOTE)} The client provides the piano and the venue.</p>`,
+<p class="muted">${esc(VAT_NOTE)} El cliente pone el piano y la sala, salvo en la residencia, donde Litus trae su piano. The client provides the piano and the venue, except for residencies, where Litus brings his piano.</p>`,
     { noindexForm: true },
   );
 }
@@ -291,6 +293,8 @@ export async function submitBooking(env: Env, form: FormData): Promise<{ ok: tru
       start_time: (v.time ?? "").slice(0, 5),
       hours: service === "hourly" ? num(v.hours) : undefined,
       sessions: service === "residency" ? num(v.sessions) : undefined,
+      every_weeks: service === "residency" ? num(v.every_weeks) : undefined,
+      piano: service === "residency" ? (v.piano === "venue" ? "venue" : "litus") : undefined,
       travel_zone: pick(v.zone ?? null, ZONE_IDS, "barcelona_city"),
       city: v.city ?? "",
       country: v.country || "Spain",

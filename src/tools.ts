@@ -28,12 +28,12 @@ import {
 } from "./logic";
 import { WEEKDAY_NAMES } from "./time";
 
-export const SERVER_VERSION = "1.2.0";
+export const SERVER_VERSION = "1.3.0";
 
 const serviceEnum = z
   .enum(["candle_night", "ambient", "hourly", "residency"])
   .describe(
-    "candle_night = Candle Night Piano, 45 min by candlelight (300 EUR); ambient = 45 min live background piano without candles (200 EUR); hourly = live piano by the hour, 1–4 h (180 EUR/h); residency = resident pianist, weekly 1-hour sessions on the venue's piano, 4–12 sessions (150 EUR/session).",
+    "candle_night = Candle Night Piano, 45 min by candlelight (300 EUR); ambient = 45 min live background piano without candles (200 EUR); hourly = live piano by the hour, 1–4 h (180 EUR/h); residency = resident pianist with piano included (Litus installs his digital grand piano at the venue while the residency lasts, no cost for moving it), 1-hour sessions every week or every two weeks, minimum 2 a month, no fixed term (150 EUR/session).",
   );
 
 const zoneEnum = z
@@ -211,7 +211,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         service: serviceEnum,
         travel_zone: zoneEnum,
         hours: z.number().min(1).max(4).optional().describe("Only for service=hourly: length in hours (1–4, steps of 0.5)."),
-        sessions: z.number().int().min(4).max(12).optional().describe("Only for service=residency: number of weekly sessions (4–12). Defaults to 4."),
+        sessions: z.number().int().min(2).max(12).optional().describe("Only for service=residency: number of sessions in the first block (2–12). Defaults to 2."),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -231,7 +231,9 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         date: dateStr.describe("Performance date (first session for a residency), YYYY-MM-DD."),
         start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe("Start time, HH:MM 24-hour, Europe/Madrid, on the hour or half hour."),
         hours: z.number().min(1).max(4).optional().describe("Only for service=hourly: length in hours (1–4, steps of 0.5)."),
-        sessions: z.number().int().min(4).max(12).optional().describe("Only for service=residency: number of weekly sessions (4–12), same weekday and time each week."),
+        sessions: z.number().int().min(2).max(12).optional().describe("Only for service=residency: number of sessions in the first block (2–12), same weekday and time. Later months are arranged with Litus."),
+        every_weeks: z.number().int().min(1).max(2).optional().describe("Only for service=residency: 1 = every week, 2 = every two weeks (default)."),
+        piano: z.enum(["litus", "venue"]).optional().describe("Only for service=residency: litus = Litus brings and leaves his digital grand piano at the venue (default, included); venue = use the venue's own piano."),
         travel_zone: zoneEnum,
         city: z.string().min(1).max(100).describe("City or town of the venue."),
         country: z.string().min(1).max(60).describe("Country of the venue."),
@@ -242,7 +244,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         client_phone: z.string().max(40).optional().describe("Phone number, optional, so Litus can call about the details."),
         organization: z.string().max(120).optional().describe("Company, hotel or organisation, if booking on its behalf."),
         event_type: z.string().max(100).optional().describe("Type of event, e.g. wedding, corporate dinner, hotel lounge."),
-        notes: z.string().max(1000).optional().describe("Anything Litus should know: piano available, room, audience size, requests."),
+        notes: z.string().max(1000).optional().describe("Anything Litus should know: piano available (except residencies, where Litus brings his), room size, indoor or outdoor, audience size, requests."),
         accept_cancellation_policy: z.boolean().describe("true only if the client has read and explicitly accepted the cancellation policy."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

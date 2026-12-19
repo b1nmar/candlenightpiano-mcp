@@ -86,7 +86,7 @@ Connect it to Claude, ChatGPT or any MCP client to check his rates, see his free
 
 <h2>Rates</h2>
 <table>${services}</table>
-<p class="muted">${VAT_NOTE} The client provides the piano and the venue (and the candles for Candle Night).</p>
+<p class="muted">${VAT_NOTE} The client provides the piano and the venue (and the candles for Candle Night), except for the resident pianist: Litus brings his digital grand piano and leaves it at the venue while the residency lasts, at no extra cost.</p>
 <h2>Travel</h2>
 <table>${zones}</table>
 <h2>Hours</h2>

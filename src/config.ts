@@ -18,7 +18,8 @@ export const ARTIST = {
     "Litus is a Barcelona-born pianist who practises every day and shares his sessions openly on YouTube. " +
     "Candle Night Piano is his signature show: 45 minutes of live piano by candlelight, with well-known, " +
     "romantic and minimalist pieces in an intimate, warm atmosphere. He also plays as a resident pianist " +
-    "for hotels, restaurants and venues that have their own piano, and as live background music for events.",
+    "for hotels, restaurants and bars, bringing his own digital grand piano, which stays at the venue while the " +
+    "residency lasts, and as live background music for events.",
   repertoire: [
     "Frédéric Chopin",
     "Ludovico Einaudi",
@@ -55,6 +56,8 @@ export interface Service {
   max_hours?: number;
   min_sessions?: number;
   max_sessions?: number;
+  /** What the price includes besides the performance itself. */
+  includes?: string[];
   client_provides: string[];
 }
 
@@ -102,17 +105,38 @@ export const SERVICES: Record<ServiceId, Service> = {
   },
   residency: {
     id: "residency",
-    name: "Resident pianist",
+    name: "Resident pianist, piano included",
     summary:
-      "Recurring one-hour sessions on the venue's own piano (hotel, restaurant, bar), one session a week on the same weekday and time, at least 4 sessions per booking.",
+      "Litus installs his black lacquered digital grand piano at the hotel, restaurant or bar and plays recurring one-hour sessions there; the piano stays at the venue for as long as the residency lasts. Minimum 2 sessions a month, no fixed term: either side can end it at any time. Limited places.",
     price: 150,
     unit: "session",
     duration_minutes: 60,
-    min_sessions: 4,
+    min_sessions: 2,
     max_sessions: 12,
-    client_provides: ["the venue's own piano, tuned and in good condition"],
+    includes: [
+      "a black lacquered digital grand piano, 135 cm wide and only 1 m deep, so it fits almost anywhere; it stays at the venue while the residency lasts",
+      "moving the piano in and out at no extra cost: free in Barcelona city, and covered by the travel fee already charged elsewhere",
+      "3 built-in speakers, enough for a small or medium room without a PA system",
+    ],
+    client_provides: [
+      "a power socket and a spot for the piano",
+      "a PA system, only for a large indoor space or a medium-to-large outdoor one",
+    ],
   },
 };
+
+/** How the resident pianist service works beyond its price. */
+export const RESIDENCY = {
+  commitment:
+    "Minimum 2 sessions a month, with no fixed term: the venue or Litus can end the residency at any time, and Litus then takes the piano back at no cost.",
+  frequency_weeks: [1, 2] as const,
+  default_every_weeks: 2,
+  frequency:
+    "Sessions on the same weekday and time, every week or every two weeks. A booking covers the first block of 2 to 12 sessions; the following months are arranged directly with Litus.",
+  venue_piano_option:
+    "If the venue already has its own piano (acoustic or digital, tuned and in good condition), the residency can use it instead, at the same price.",
+  availability: "Limited places: Litus confirms each residency personally.",
+} as const;
 
 export type TravelZoneId = "barcelona_city" | "barcelona_province" | "catalonia" | "spain" | "europe";
 

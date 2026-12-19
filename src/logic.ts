@@ -6,6 +6,7 @@ import {
   EASTER_HOLIDAYS,
   HOLIDAY_HOURS,
   HOLIDAYS,
+  RESIDENCY,
   SCHEDULE,
   SERVICES,
   TRAVEL_ZONES,
@@ -62,7 +63,9 @@ export interface Quote {
   balance_excl_vat: number | null;
   currency: string;
   vat: string;
+  includes?: string[];
   client_provides: string[];
+  residency?: { commitment: string; frequency: string; venue_piano_option: string; availability: string };
   format_notes: string[];
 }
 
@@ -87,7 +90,7 @@ function validSessions(service: ServiceId, sessions?: number): number {
   const n = sessions ?? s.min_sessions!;
   if (!Number.isInteger(n) || n < s.min_sessions! || n > s.max_sessions!) {
     throw new UserError(
-      `A residency booking has between ${s.min_sessions} and ${s.max_sessions} weekly sessions. For longer residencies, book the first block and Litus will extend it.`,
+      `A residency booking covers the first block of ${s.min_sessions} to ${s.max_sessions} sessions (every week or every two weeks). The following months are arranged directly with Litus.`,
     );
   }
   return n;
@@ -101,7 +104,16 @@ export function formatNotes(service: ServiceId): string[] {
       "Candle Night needs a dark or dimmed room lit by candles: best after sunset or indoors with the lights off. For a daytime event, the live piano ambience service fits better.",
     );
   }
-  notes.push(`The client provides the piano (${SERVICES[service].client_provides[0]}).`);
+  if (service === "residency") {
+    notes.push(
+      "Piano included: Litus brings his digital grand piano and leaves it at the venue while the residency lasts, with no extra cost for moving it.",
+      RESIDENCY.commitment,
+      RESIDENCY.venue_piano_option,
+      RESIDENCY.availability,
+    );
+  } else {
+    notes.push(`The client provides the piano (${SERVICES[service].client_provides[0]}).`);
+  }
   return notes;
 }
 
@@ -139,7 +151,18 @@ export function quote(service: ServiceId, zone: TravelZoneId, hours?: number, se
     balance_excl_vat: total === null ? null : total - BOOKING_RULES.deposit_eur,
     currency: CURRENCY,
     vat: VAT_NOTE,
+    ...(s.includes ? { includes: s.includes } : {}),
     client_provides: s.client_provides,
+    ...(service === "residency"
+      ? {
+          residency: {
+            commitment: RESIDENCY.commitment,
+            frequency: RESIDENCY.frequency,
+            venue_piano_option: RESIDENCY.venue_piano_option,
+            availability: RESIDENCY.availability,
+          },
+        }
+      : {}),
     format_notes: formatNotes(service),
   };
 }
@@ -310,7 +333,7 @@ export async function checkAvailability(
   }
   if (service === "residency") {
     notes.push(
-      "A residency repeats every week on the same weekday and time; request_booking checks every session before accepting it.",
+      "A residency repeats on the same weekday and time, every week or every two weeks; request_booking checks every session before accepting it.",
     );
   }
   return {
@@ -342,6 +365,10 @@ export interface BookingInput {
   start_time: string;
   hours?: number;
   sessions?: number;
+  /** Residency only: 1 = every week, 2 = every two weeks (default). */
+  every_weeks?: number;
+  /** Residency only: "litus" = Litus brings his piano (default); "venue" = the venue's own piano. */
+  piano?: "litus" | "venue";
   travel_zone: TravelZoneId;
   city: string;
   country: string;
@@ -368,9 +395,26 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function sessionDates(service: ServiceId, date: string, sessions?: number): string[] {
+function everyWeeks(service: ServiceId, every?: number): number {
+  if (service !== "residency") return 1;
+  const n = every ?? RESIDENCY.default_every_weeks;
+  if (!(RESIDENCY.frequency_weeks as readonly number[]).includes(n)) {
+    throw new UserError("`every_weeks` must be 1 (every week) or 2 (every two weeks).");
+  }
+  return n;
+}
+
+function sessionDates(service: ServiceId, date: string, sessions?: number, every?: number): string[] {
   const n = validSessions(service, sessions);
-  return Array.from({ length: n }, (_, i) => addDays(date, 7 * i));
+  const step = 7 * everyWeeks(service, every);
+  return Array.from({ length: n }, (_, i) => addDays(date, step * i));
+}
+
+/** Residency details for Litus's calendar event, in Spanish. */
+function residencyLine(input: BookingInput): string {
+  if (input.service !== "residency") return "";
+  const every = everyWeeks("residency", input.every_weeks);
+  return `Residencia: ${every === 1 ? "cada semana" : "cada 2 semanas"} · piano: ${input.piano === "venue" ? "el del local" : "el de Litus (traslado incluido)"} · mínimo 2 sesiones/mes, sin permanencia`;
 }
 
 function fmtWhen(date: string, start: string, minutes: number): string {
@@ -398,7 +442,7 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new UserError("`client_email` is not a valid email address.");
 
   const minutes = durationMinutes(input.service, input.hours);
-  const dates = sessionDates(input.service, input.date, input.sessions);
+  const dates = sessionDates(input.service, input.date, input.sessions, input.every_weeks);
   const q = quote(input.service, input.travel_zone, input.hours, input.sessions);
   const win = bookableWindow();
   for (const d of dates) {
@@ -583,7 +627,8 @@ function bookingDescription(
   return [
     `Reserva: ${id}`,
     `Estado: ${status}`,
-    `Servicio: ${q.service_name}${q.unit === "hour" ? ` · ${q.units} h` : q.unit === "session" ? ` · ${q.units} sesiones semanales` : ""}`,
+    `Servicio: ${q.service_name}${q.unit === "hour" ? ` · ${q.units} h` : q.unit === "session" ? ` · ${q.units} sesiones` : ""}`,
+    residencyLine(input),
     `Fecha/hora: ${input.date} ${input.start_time} (Europe/Madrid)`,
     `Lugar: ${[input.venue_name, input.venue_address, input.city, input.country].filter(Boolean).join(", ")}`,
     `Zona: ${q.travel.zone_name}`,
