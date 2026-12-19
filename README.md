@@ -1,0 +1,94 @@
+# Candle Night Piano · MCP server
+
+Official [Model Context Protocol](https://modelcontextprotocol.io) server of **Litus Piano**, a pianist based in
+Barcelona ([candlenightpiano.com](https://candlenightpiano.com)). It lets anyone ask Claude, ChatGPT or any MCP
+client for his rates, his free dates and times, an exact quote, and book a performance by paying a 100 € deposit on
+SumUp.
+
+**Server URL:** `https://mcp.candlenightpiano.com/mcp` (Streamable HTTP, no sign-in)
+
+```bash
+claude mcp add --transport http candle-night-piano https://mcp.candlenightpiano.com/mcp
+```
+
+## Tools
+
+| Tool | Kind | What it does |
+|---|---|---|
+| `get_artist_info` | read | Bio, repertoire, occasions, links |
+| `list_services_and_rates` | read | Services, prices, travel zones, hours, deposit, cancellation policy |
+| `check_availability` | read | Free dates and start times, live from Litus's Google Calendar |
+| `quote_performance` | read | Deterministic price breakdown |
+| `request_booking` | write | Holds the date 48 h in the calendar, notifies Litus, returns a SumUp payment link for the deposit |
+| `get_booking_status` | read | Status of a request (booking ID + email) |
+| `cancel_booking_request` | write, destructive | Cancels an unpaid request and deactivates its payment link |
+
+## Business rules
+
+All of them live in [`src/config.ts`](src/config.ts): the single source of truth.
+
+| Service | Price (excl. VAT) |
+|---|---|
+| Candle Night Piano, 45 min by candlelight | 300 € |
+| Live piano ambience, 45 min, no candles | 200 € |
+| Live piano by the hour, 1–4 h | 180 €/h |
+| Resident pianist, weekly 1 h sessions, 4–12 per booking | 150 €/session |
+
+Travel: Barcelona city +0 € · province of Barcelona +40 € · rest of Catalonia +90 € · rest of Spain +200 € +
+accommodation · rest of Europe quoted case by case (per session for residencies).
+
+Hours (Europe/Madrid): Mon–Fri 18:00–23:00, Sat–Sun 11:00–23:00. At least 3 days' notice, up to 365 days ahead, one
+engagement per day, 60 min free before and after every performance.
+
+Deposit 100 €, deducted from the invoice. Refunded if the client cancels more than 30 days ahead or if Litus cancels.
+
+## How it works
+
+```
+Claude / ChatGPT ──MCP──▶ Cloudflare Worker ──▶ Google Calendar (free/busy + PENDING/CONFIRMED events)
+                                │            ──▶ SumUp Hosted Checkout (deposit)
+                                │            ──▶ Cloudflare Email Routing (email to Litus)
+                                └── D1 (booking requests) · cron every 15 min (payments, 48 h expiry, data purge)
+```
+
+A booking request is non-binding: it creates yellow `⏳ PENDIENTE` events in the calendar and a SumUp checkout. When
+SumUp reports the checkout as paid (webhook, the return page, a status query or the cron), the events turn green
+`✅ CONFIRMADA` and Litus gets an email. Unpaid requests are released after 48 h.
+
+## Development
+
+```bash
+npm install
+npx wrangler d1 execute candlenightpiano-mcp --local --file schema.sql
+npm run dev                                  # .dev.vars: ALLOW_NO_CALENDAR=true, FAKE_PAYMENTS=true
+node test/smoke.mjs http://localhost:8787/mcp
+```
+
+## Deployment (one-off)
+
+1. `npx wrangler login`
+2. `npx wrangler d1 create candlenightpiano-mcp` → put the `database_id` in `wrangler.jsonc`, then
+   `npx wrangler d1 execute candlenightpiano-mcp --remote --file schema.sql`
+3. Cloudflare dashboard → candlenightpiano.com → Email → Email Routing: enable it and verify the destination address.
+4. Google Cloud: project → enable the Google Calendar API → service account → JSON key. In Google Calendar, share the
+   calendar with the service account email with *Make changes to events*.
+5. SumUp: create an API key (Developers → API keys) and note the merchant code.
+6. Secrets (typed by the owner, never committed):
+   ```bash
+   npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON < key.json
+   npx wrangler secret put GOOGLE_CALENDAR_ID
+   npx wrangler secret put SUMUP_API_KEY
+   npx wrangler secret put SUMUP_MERCHANT_CODE
+   npx wrangler secret put NOTIFY_TO
+   ```
+7. `npm run deploy` → `node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only`
+
+## Privacy
+
+Only what `request_booking` needs is stored (name, email, optional phone, venue, notes). Unpaid requests are deleted
+after 30 days; confirmed bookings are anonymised 12 months after the performance. No cookies, analytics or
+conversation data. See [/privacy](https://mcp.candlenightpiano.com/privacy).
+
+## License
+
+MIT

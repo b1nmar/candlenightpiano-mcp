@@ -1,0 +1,669 @@
+// Pricing, availability and booking lifecycle. Deterministic: no LLM involved.
+import {
+  BOOKING_RULES,
+  CANCELLATION_POLICY,
+  CURRENCY,
+  SCHEDULE,
+  SERVICES,
+  TRAVEL_ZONES,
+  VAT_NOTE,
+  type ServiceId,
+  type TravelZoneId,
+} from "./config";
+import type { Env } from "./env";
+import { busyIntervals, deleteEvent, insertEvent, patchEvent } from "./google";
+import { notifyLitus } from "./notify";
+import { checkoutStatus, createCheckout, deactivateCheckout, paymentsConfigured } from "./sumup";
+import {
+  addDays,
+  daysBetween,
+  epochToLocalDate,
+  epochToLocalIso,
+  epochToLocalTime,
+  isValidDate,
+  isValidTime,
+  localToEpoch,
+  minutesOf,
+  overlaps,
+  timeOf,
+  todayLocal,
+  weekday,
+  WEEKDAY_NAMES,
+  type Interval,
+} from "./time";
+
+/** An error whose message is safe and useful to show to the client. */
+export class UserError extends Error {}
+
+// ---------------------------------------------------------------- pricing
+
+export interface Quote {
+  service: ServiceId;
+  service_name: string;
+  unit_price: number;
+  unit: string;
+  units: number;
+  performance_fee: number;
+  travel: {
+    zone: TravelZoneId;
+    zone_name: string;
+    fee_per_trip: number | null;
+    trips: number;
+    total: number | null;
+    accommodation: string;
+  };
+  total_excl_vat: number | null;
+  total_note: string;
+  deposit: number;
+  balance_excl_vat: number | null;
+  currency: string;
+  vat: string;
+}
+
+export function durationMinutes(service: ServiceId, hours?: number): number {
+  const s = SERVICES[service];
+  if (s.unit === "hour") return Math.round(validHours(hours) * 60);
+  return s.duration_minutes!;
+}
+
+function validHours(hours?: number): number {
+  const s = SERVICES.hourly;
+  if (hours === undefined || hours === null) throw new UserError("`hours` is required for the hourly service (1 to 4, in steps of 0.5).");
+  if (hours < s.min_hours! || hours > s.max_hours! || Math.round(hours * 2) !== hours * 2) {
+    throw new UserError(`\`hours\` must be between ${s.min_hours} and ${s.max_hours}, in steps of 0.5.`);
+  }
+  return hours;
+}
+
+function validSessions(service: ServiceId, sessions?: number): number {
+  const s = SERVICES[service];
+  if (s.unit !== "session") return 1;
+  const n = sessions ?? s.min_sessions!;
+  if (!Number.isInteger(n) || n < s.min_sessions! || n > s.max_sessions!) {
+    throw new UserError(
+      `A residency booking has between ${s.min_sessions} and ${s.max_sessions} weekly sessions. For longer residencies, book the first block and Litus will extend it.`,
+    );
+  }
+  return n;
+}
+
+export function quote(service: ServiceId, zone: TravelZoneId, hours?: number, sessions?: number): Quote {
+  const s = SERVICES[service];
+  const z = TRAVEL_ZONES[zone];
+  const units = s.unit === "hour" ? validHours(hours) : validSessions(service, sessions);
+  const trips = s.unit === "session" ? units : 1;
+  const performance_fee = s.price * units;
+  const travelTotal = z.fee === null ? null : z.fee * trips;
+  const total = travelTotal === null ? null : performance_fee + travelTotal;
+  return {
+    service,
+    service_name: s.name,
+    unit_price: s.price,
+    unit: s.unit,
+    units,
+    performance_fee,
+    travel: {
+      zone,
+      zone_name: z.name,
+      fee_per_trip: z.fee,
+      trips,
+      total: travelTotal,
+      accommodation: z.accommodation_extra
+        ? "Accommodation is not included: the client books it or it is added at cost."
+        : "No accommodation needed.",
+    },
+    total_excl_vat: total,
+    total_note:
+      total === null
+        ? `From ${performance_fee} EUR plus travel, which Litus quotes case by case for performances outside Spain.`
+        : `${total} EUR excluding VAT.`,
+    deposit: BOOKING_RULES.deposit_eur,
+    balance_excl_vat: total === null ? null : total - BOOKING_RULES.deposit_eur,
+    currency: CURRENCY,
+    vat: VAT_NOTE,
+  };
+}
+
+// ----------------------------------------------------------- availability
+
+interface DayAvailability {
+  date: string;
+  weekday: string;
+  start_times: string[];
+}
+
+function bookableWindow(now = Date.now()): { first: string; last: string } {
+  const today = todayLocal(now);
+  return { first: addDays(today, BOOKING_RULES.min_notice_days), last: addDays(today, BOOKING_RULES.max_advance_days) };
+}
+
+async function openSessions(env: Env, fromDate: string, toDate: string): Promise<{ date: string; start_ms: number; end_ms: number }[]> {
+  const r = await env.DB.prepare(
+    `SELECT s.date, s.start_ms, s.end_ms FROM booking_sessions s JOIN bookings b ON b.id = s.booking_id
+     WHERE b.status IN ('pending_payment','confirmed') AND s.date BETWEEN ? AND ?`,
+  )
+    .bind(fromDate, toDate)
+    .all<{ date: string; start_ms: number; end_ms: number }>();
+  return r.results;
+}
+
+interface Busy {
+  intervals: Interval[];
+  bookedDays: Set<string>;
+}
+
+async function loadBusy(env: Env, fromDate: string, toDate: string): Promise<Busy> {
+  const from = localToEpoch(fromDate, "00:00");
+  const to = localToEpoch(addDays(toDate, 1), "00:00");
+  let intervals: Interval[];
+  try {
+    intervals = await busyIntervals(env, from, to);
+  } catch (e) {
+    console.error(e);
+    throw new UserError(
+      "Litus's calendar cannot be read right now, so availability cannot be confirmed. Please try again in a few minutes, or contact Litus through https://candlenightpiano.com.",
+    );
+  }
+  const sessions = await openSessions(env, fromDate, toDate);
+  const bookedDays = new Set<string>();
+  const perDay = new Map<string, number>();
+  for (const s of sessions) {
+    intervals.push({ start: s.start_ms, end: s.end_ms });
+    perDay.set(s.date, (perDay.get(s.date) ?? 0) + 1);
+  }
+  for (const [d, n] of perDay) if (n >= BOOKING_RULES.max_performances_per_day) bookedDays.add(d);
+  return { intervals, bookedDays };
+}
+
+function slotFree(busy: Busy, date: string, start: string, minutes: number): boolean {
+  if (busy.bookedDays.has(date)) return false;
+  const s = localToEpoch(date, start);
+  const e = s + minutes * 60000;
+  const buf = BOOKING_RULES.buffer_minutes * 60000;
+  const want = { start: s - buf, end: e + buf };
+  return !busy.intervals.some((b) => overlaps(want, b));
+}
+
+function withinSchedule(date: string, start: string, minutes: number): boolean {
+  const w = SCHEDULE[weekday(date)];
+  if (!w) return false;
+  const st = minutesOf(start);
+  return st >= minutesOf(w.start) && st + minutes <= minutesOf(w.end);
+}
+
+function candidateStarts(date: string, minutes: number): string[] {
+  const w = SCHEDULE[weekday(date)];
+  if (!w) return [];
+  const out: string[] = [];
+  for (let t = minutesOf(w.start); t + minutes <= minutesOf(w.end); t += BOOKING_RULES.slot_step_minutes) out.push(timeOf(t));
+  return out;
+}
+
+/** Collapses ["18:00","18:30","19:00","21:00"] into "18:00–19:00, 21:00". */
+export function summarizeTimes(times: string[]): string {
+  const step = BOOKING_RULES.slot_step_minutes;
+  const parts: string[] = [];
+  let i = 0;
+  while (i < times.length) {
+    let j = i;
+    while (j + 1 < times.length && minutesOf(times[j + 1]) - minutesOf(times[j]) === step) j++;
+    parts.push(i === j ? times[i] : `${times[i]}–${times[j]}`);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+export async function checkAvailability(
+  env: Env,
+  service: ServiceId,
+  dateFrom: string,
+  dateTo: string | undefined,
+  hours?: number,
+) {
+  if (!isValidDate(dateFrom)) throw new UserError("`date_from` must be a date in YYYY-MM-DD format.");
+  const to = dateTo ?? dateFrom;
+  if (!isValidDate(to)) throw new UserError("`date_to` must be a date in YYYY-MM-DD format.");
+  if (daysBetween(dateFrom, to) < 0) throw new UserError("`date_to` must be on or after `date_from`.");
+  if (daysBetween(dateFrom, to) >= BOOKING_RULES.max_range_days) {
+    throw new UserError(`Ask for at most ${BOOKING_RULES.max_range_days} days at a time.`);
+  }
+  const minutes = durationMinutes(service, hours);
+  const win = bookableWindow();
+  const from = daysBetween(win.first, dateFrom) < 0 ? win.first : dateFrom;
+  const until = daysBetween(to, win.last) < 0 ? win.last : to;
+  const notes: string[] = [];
+  if (from !== dateFrom) notes.push(`Bookings need at least ${BOOKING_RULES.min_notice_days} days' notice: the earliest bookable date is ${win.first}.`);
+  if (until !== to) notes.push(`Bookings are accepted up to ${BOOKING_RULES.max_advance_days} days ahead (until ${win.last}).`);
+
+  const days: DayAvailability[] = [];
+  let unavailable = 0;
+  if (daysBetween(from, until) >= 0) {
+    const busy = await loadBusy(env, from, until);
+    for (let d = from; daysBetween(d, until) >= 0; d = addDays(d, 1)) {
+      const starts = candidateStarts(d, minutes).filter((t) => slotFree(busy, d, t, minutes));
+      if (starts.length) days.push({ date: d, weekday: WEEKDAY_NAMES[weekday(d)], start_times: starts });
+      else unavailable++;
+    }
+  }
+  if (service === "residency") {
+    notes.push(
+      "A residency repeats every week on the same weekday and time; request_booking checks every session before accepting it.",
+    );
+  }
+  return {
+    service,
+    duration_minutes: minutes,
+    timezone: "Europe/Madrid",
+    range: { from: dateFrom, to },
+    available_days: days.map((d) => ({ date: d.date, weekday: d.weekday, start_times: summarizeTimes(d.start_times) })),
+    unavailable_days: unavailable,
+    schedule: "Monday to Friday 18:00–23:00; Saturday and Sunday 11:00–23:00 (performance must end by 23:00).",
+    notes,
+    disclaimer:
+      "Availability is live from Litus's calendar but only guaranteed once the deposit of a booking request is paid.",
+  };
+}
+
+// ---------------------------------------------------------------- booking
+
+export interface BookingInput {
+  service: ServiceId;
+  date: string;
+  start_time: string;
+  hours?: number;
+  sessions?: number;
+  travel_zone: TravelZoneId;
+  city: string;
+  country: string;
+  venue_name?: string;
+  venue_address?: string;
+  client_name: string;
+  client_email: string;
+  client_phone?: string;
+  organization?: string;
+  event_type?: string;
+  notes?: string;
+  accept_cancellation_policy: boolean;
+}
+
+const ID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+function newBookingId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let s = "";
+  for (const b of bytes) s += ID_ALPHABET[b % ID_ALPHABET.length];
+  return `CNP-${s}`;
+}
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function sessionDates(service: ServiceId, date: string, sessions?: number): string[] {
+  const n = validSessions(service, sessions);
+  return Array.from({ length: n }, (_, i) => addDays(date, 7 * i));
+}
+
+function fmtWhen(date: string, start: string, minutes: number): string {
+  return `${WEEKDAY_NAMES[weekday(date)]} ${date}, ${start}–${timeOf(minutesOf(start) + minutes)}`;
+}
+
+export async function requestBooking(env: Env, input: BookingInput) {
+  if (!input.accept_cancellation_policy) {
+    throw new UserError(
+      "The client must read and accept the cancellation policy before requesting a booking. Show it to them (list_services_and_rates) and ask.",
+    );
+  }
+  if (!paymentsConfigured(env)) {
+    throw new UserError("Online booking is temporarily unavailable. Please contact Litus through https://candlenightpiano.com.");
+  }
+  if (!isValidDate(input.date)) throw new UserError("`date` must be in YYYY-MM-DD format.");
+  if (!isValidTime(input.start_time)) throw new UserError("`start_time` must be in HH:MM 24-hour format, e.g. 20:00.");
+  if (minutesOf(input.start_time) % BOOKING_RULES.slot_step_minutes !== 0) {
+    throw new UserError(`\`start_time\` must be on the hour or half hour (e.g. 20:00 or 20:30).`);
+  }
+  const email = normalizeEmail(input.client_email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new UserError("`client_email` is not a valid email address.");
+
+  const minutes = durationMinutes(input.service, input.hours);
+  const dates = sessionDates(input.service, input.date, input.sessions);
+  const q = quote(input.service, input.travel_zone, input.hours, input.sessions);
+  const win = bookableWindow();
+  for (const d of dates) {
+    if (daysBetween(win.first, d) < 0) throw new UserError(`Bookings need at least ${BOOKING_RULES.min_notice_days} days' notice; the earliest date is ${win.first}.`);
+    if (daysBetween(d, win.last) < 0) throw new UserError(`Bookings are accepted until ${win.last}.`);
+    if (!withinSchedule(d, input.start_time, minutes)) {
+      const w = SCHEDULE[weekday(d)];
+      throw new UserError(
+        `${fmtWhen(d, input.start_time, minutes)} is outside Litus's hours for ${WEEKDAY_NAMES[weekday(d)]} (${w.start}–${w.end}; the performance must end by ${w.end}).`,
+      );
+    }
+  }
+
+  // Abuse limits.
+  const openByEmail = await env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pending_payment' AND client_email = ?")
+    .bind(email)
+    .first<{ n: number }>();
+  if ((openByEmail?.n ?? 0) >= BOOKING_RULES.max_open_requests_per_email) {
+    throw new UserError("This email already has several unpaid booking requests. Pay or cancel one of them first.");
+  }
+  const openTotal = await env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pending_payment'").first<{ n: number }>();
+  if ((openTotal?.n ?? 0) >= BOOKING_RULES.max_open_requests_total) {
+    throw new UserError("Online booking is very busy right now. Please contact Litus through https://candlenightpiano.com.");
+  }
+
+  // Live availability for every session.
+  const busy = await loadBusy(env, dates[0], dates[dates.length - 1]);
+  const taken = dates.filter((d) => !slotFree(busy, d, input.start_time, minutes));
+  if (taken.length) {
+    throw new UserError(
+      `Litus is not available on ${taken.map((d) => fmtWhen(d, input.start_time, minutes)).join("; ")}. Use check_availability to find another time.`,
+    );
+  }
+
+  const id = newBookingId();
+  const now = Date.now();
+  const expiresAt = now + BOOKING_RULES.hold_hours * 3600000;
+  const sessions = dates.map((d) => {
+    const s = localToEpoch(d, input.start_time);
+    return { date: d, start_ms: s, end_ms: s + minutes * 60000 };
+  });
+  const lastEnd = sessions[sessions.length - 1].end_ms;
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO bookings (id, created_at, status, service, hours, zone, city, country, venue_name, venue_address,
+        client_name, client_email, client_phone, organization, event_type, notes, quote_json, deposit, expires_at, last_end)
+       VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id,
+      now,
+      input.service,
+      input.hours ?? null,
+      input.travel_zone,
+      input.city.trim(),
+      input.country.trim(),
+      input.venue_name?.trim() || null,
+      input.venue_address?.trim() || null,
+      input.client_name.trim(),
+      email,
+      input.client_phone?.trim() || null,
+      input.organization?.trim() || null,
+      input.event_type?.trim() || null,
+      input.notes?.trim() || null,
+      JSON.stringify(q),
+      q.deposit,
+      expiresAt,
+      lastEnd,
+    ),
+    ...sessions.map((s) =>
+      env.DB.prepare("INSERT INTO booking_sessions (booking_id, date, start_ms, end_ms) VALUES (?, ?, ?, ?)").bind(id, s.date, s.start_ms, s.end_ms),
+    ),
+  ]);
+
+  // Race check: an earlier open booking on the same day wins.
+  const clash = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM booking_sessions s JOIN bookings b ON b.id = s.booking_id
+     WHERE b.status IN ('pending_payment','confirmed') AND b.id <> ? AND b.created_at <= ?
+       AND s.date IN (${sessions.map(() => "?").join(",")})`,
+  )
+    .bind(id, now, ...sessions.map((s) => s.date))
+    .first<{ n: number }>();
+  if ((clash?.n ?? 0) > 0) {
+    await env.DB.prepare("UPDATE bookings SET status = 'failed' WHERE id = ?").bind(id).run();
+    throw new UserError("That date was booked a moment ago by someone else. Use check_availability to find another time.");
+  }
+
+  const s = SERVICES[input.service];
+  const eventIds: string[] = [];
+  let checkout: { id: string; url: string } | null = null;
+  try {
+    for (const [i, sess] of sessions.entries()) {
+      const evId = await insertEvent(env, {
+        summary: `⏳ PENDIENTE · ${s.name}${sessions.length > 1 ? ` (${i + 1}/${sessions.length})` : ""} · ${input.client_name.trim()}`,
+        description: bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal"),
+        location: [input.venue_name, input.venue_address, input.city, input.country].filter(Boolean).join(", "),
+        start: sess.start_ms,
+        end: sess.end_ms,
+        colorId: "5", // yellow
+      });
+      if (evId) eventIds.push(evId);
+    }
+    checkout = await createCheckout(env, {
+      reference: id,
+      amount: q.deposit,
+      description: `Candle Night Piano · deposit ${id} · ${dates[0]}`,
+      validUntil: expiresAt,
+    });
+  } catch (e) {
+    console.error("booking rollback", e);
+    for (const ev of eventIds) await deleteEvent(env, ev).catch(() => {});
+    await env.DB.prepare("UPDATE bookings SET status = 'failed', calendar_event_ids = ? WHERE id = ?").bind(JSON.stringify(eventIds), id).run();
+    throw new UserError(
+      "The booking request could not be completed because the payment or calendar service did not respond. Nothing was charged and no date was held. Please try again in a few minutes, or contact Litus through https://candlenightpiano.com.",
+    );
+  }
+
+  await env.DB.prepare("UPDATE bookings SET sumup_checkout_id = ?, payment_url = ?, calendar_event_ids = ? WHERE id = ?")
+    .bind(checkout.id, checkout.url, JSON.stringify(eventIds), id)
+    .run();
+
+  await notifyLitus(
+    env,
+    `🎹 Nueva pre-reserva ${id} · ${dates[0]} · ${input.client_name.trim()}`,
+    [
+      "Nueva solicitud de reserva desde el MCP de Candle Night Piano.",
+      "",
+      bookingDescription(id, input, email, q, expiresAt, "Pendiente de pago de la señal"),
+      "",
+      `Si no se paga la señal antes de ${epochToLocalIso(expiresAt)}, la fecha se libera sola.`,
+    ].join("\n"),
+  );
+
+  return {
+    booking_id: id,
+    status: "pending_payment",
+    service: s.name,
+    sessions: sessions.map((x) => fmtWhen(x.date, input.start_time, minutes)),
+    timezone: "Europe/Madrid",
+    quote: q,
+    deposit: { amount: q.deposit, currency: CURRENCY, payment_url: checkout.url },
+    hold_expires_at: epochToLocalIso(expiresAt),
+    next_steps: [
+      `Pay the ${q.deposit} EUR deposit at the payment link before ${epochToLocalIso(expiresAt)} to confirm the date.`,
+      "Litus has been notified and may contact the client to agree on the details (piano, room, repertoire).",
+      "Check the status at any time with get_booking_status using the booking ID and the client's email.",
+    ],
+    cancellation_policy: CANCELLATION_POLICY,
+  };
+}
+
+function bookingDescription(id: string, input: BookingInput, email: string, q: Quote, expiresAt: number, status: string): string {
+  return [
+    `Reserva: ${id}`,
+    `Estado: ${status}`,
+    `Servicio: ${q.service_name}${q.unit === "hour" ? ` · ${q.units} h` : q.unit === "session" ? ` · ${q.units} sesiones semanales` : ""}`,
+    `Fecha/hora: ${input.date} ${input.start_time} (Europe/Madrid)`,
+    `Lugar: ${[input.venue_name, input.venue_address, input.city, input.country].filter(Boolean).join(", ")}`,
+    `Zona: ${q.travel.zone_name}`,
+    `Cliente: ${input.client_name}${input.organization ? ` (${input.organization})` : ""}`,
+    `Email: ${email}`,
+    input.client_phone ? `Teléfono: ${input.client_phone}` : "",
+    input.event_type ? `Tipo de evento: ${input.event_type}` : "",
+    input.notes ? `Notas: ${input.notes}` : "",
+    `Presupuesto: ${q.total_note} (actuación ${q.performance_fee} € + desplazamiento ${q.travel.total ?? "a presupuesto"})`,
+    `Señal: ${q.deposit} € · caduca ${epochToLocalIso(expiresAt)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// -------------------------------------------------------------- lifecycle
+
+interface BookingRow {
+  id: string;
+  status: string;
+  service: ServiceId;
+  hours: number | null;
+  city: string;
+  country: string;
+  client_name: string;
+  client_email: string;
+  quote_json: string;
+  deposit: number;
+  sumup_checkout_id: string | null;
+  payment_url: string | null;
+  calendar_event_ids: string | null;
+  expires_at: number;
+  paid_at: number | null;
+  last_end: number;
+}
+
+async function loadSessions(env: Env, id: string) {
+  const r = await env.DB.prepare("SELECT date, start_ms, end_ms FROM booking_sessions WHERE booking_id = ? ORDER BY start_ms")
+    .bind(id)
+    .all<{ date: string; start_ms: number; end_ms: number }>();
+  return r.results;
+}
+
+/** Reconciles a pending booking with SumUp and the hold deadline. Idempotent. */
+export async function syncBooking(env: Env, row: BookingRow): Promise<BookingRow> {
+  if (row.status !== "pending_payment") return row;
+  let status: string = "PENDING";
+  if (row.sumup_checkout_id) {
+    try {
+      status = await checkoutStatus(env, row.sumup_checkout_id);
+    } catch (e) {
+      console.error("sumup status", e);
+    }
+  }
+  const events: string[] = row.calendar_event_ids ? JSON.parse(row.calendar_event_ids) : [];
+  if (status === "PAID") {
+    const now = Date.now();
+    const upd = await env.DB.prepare("UPDATE bookings SET status = 'confirmed', paid_at = ? WHERE id = ? AND status = 'pending_payment'")
+      .bind(now, row.id)
+      .run();
+    if (upd.meta.changes) {
+      const q = JSON.parse(row.quote_json) as Quote;
+      for (const [i, ev] of events.entries()) {
+        await patchEvent(env, ev, {
+          summary: `✅ CONFIRMADA · ${q.service_name}${events.length > 1 ? ` (${i + 1}/${events.length})` : ""} · ${row.client_name}`,
+          colorId: "10", // green
+        }).catch((e) => console.error(e));
+      }
+      await notifyLitus(
+        env,
+        `✅ Señal pagada ${row.id} · ${row.client_name}`,
+        `La reserva ${row.id} (${q.service_name}, ${row.city}) tiene la señal de ${row.deposit} € pagada en SumUp y queda CONFIRMADA.\nCliente: ${row.client_name} <${row.client_email}>`,
+      );
+    }
+    return { ...row, status: "confirmed", paid_at: now };
+  }
+  if (Date.now() > row.expires_at) {
+    const upd = await env.DB.prepare("UPDATE bookings SET status = 'expired' WHERE id = ? AND status = 'pending_payment'").bind(row.id).run();
+    if (upd.meta.changes) {
+      if (row.sumup_checkout_id) await deactivateCheckout(env, row.sumup_checkout_id).catch((e) => console.error(e));
+      for (const ev of events) await deleteEvent(env, ev).catch((e) => console.error(e));
+      await notifyLitus(env, `⌛ Pre-reserva caducada ${row.id}`, `La pre-reserva ${row.id} de ${row.client_name} ha caducado sin pagar la señal. La fecha se ha liberado.`);
+    }
+    return { ...row, status: "expired" };
+  }
+  return row;
+}
+
+async function findBooking(env: Env, bookingId: string, email: string): Promise<BookingRow> {
+  const row = await env.DB.prepare("SELECT * FROM bookings WHERE id = ? AND client_email = ?")
+    .bind(bookingId.trim().toUpperCase(), normalizeEmail(email))
+    .first<BookingRow>();
+  if (!row || row.status === "failed") {
+    throw new UserError("No booking matches that booking ID and email. Check both values exactly as given when the booking was requested.");
+  }
+  return row;
+}
+
+const STATUS_TEXT: Record<string, string> = {
+  pending_payment: "Requested; waiting for the deposit payment.",
+  confirmed: "Confirmed: the deposit is paid and the date is reserved.",
+  expired: "Expired: the deposit was not paid in time and the date was released.",
+  cancelled: "Cancelled.",
+};
+
+export async function getBookingStatus(env: Env, bookingId: string, email: string) {
+  const row = await syncBooking(env, await findBooking(env, bookingId, email));
+  const q = JSON.parse(row.quote_json) as Quote;
+  const sessions = await loadSessions(env, row.id);
+  return {
+    booking_id: row.id,
+    status: row.status,
+    status_text: STATUS_TEXT[row.status] ?? row.status,
+    service: q.service_name,
+    sessions: sessions.map((s) => `${WEEKDAY_NAMES[weekday(s.date)]} ${s.date}, ${epochToLocalTime(s.start_ms)}–${epochToLocalTime(s.end_ms)}`),
+    timezone: "Europe/Madrid",
+    city: row.city,
+    quote: q,
+    deposit: {
+      amount: row.deposit,
+      paid: row.status === "confirmed",
+      payment_url: row.status === "pending_payment" ? row.payment_url : null,
+    },
+    hold_expires_at: row.status === "pending_payment" ? epochToLocalIso(row.expires_at) : null,
+  };
+}
+
+export async function cancelBookingRequest(env: Env, bookingId: string, email: string, reason?: string) {
+  const row = await syncBooking(env, await findBooking(env, bookingId, email));
+  if (row.status === "confirmed") {
+    throw new UserError(
+      "This booking is already confirmed (deposit paid), so it cannot be cancelled automatically. Contact Litus through https://candlenightpiano.com; the refund follows the cancellation policy (full refund if cancelled more than 30 days before).",
+    );
+  }
+  if (row.status !== "pending_payment") {
+    return { booking_id: row.id, status: row.status, message: STATUS_TEXT[row.status] ?? row.status };
+  }
+  const upd = await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ? WHERE id = ? AND status = 'pending_payment'")
+    .bind(Date.now(), row.id)
+    .run();
+  if (upd.meta.changes) {
+    if (row.sumup_checkout_id) await deactivateCheckout(env, row.sumup_checkout_id).catch((e) => console.error(e));
+    const events: string[] = row.calendar_event_ids ? JSON.parse(row.calendar_event_ids) : [];
+    for (const ev of events) await deleteEvent(env, ev).catch((e) => console.error(e));
+    await notifyLitus(
+      env,
+      `❌ Pre-reserva cancelada ${row.id}`,
+      `El cliente ${row.client_name} ha cancelado la pre-reserva ${row.id} antes de pagar.${reason ? `\nMotivo: ${reason}` : ""}`,
+    );
+  }
+  return { booking_id: row.id, status: "cancelled", message: "The booking request was cancelled and the payment link deactivated. Nothing was charged." };
+}
+
+/** Cron: reconcile pending bookings and purge old personal data. */
+export async function housekeeping(env: Env): Promise<void> {
+  const pending = await env.DB.prepare("SELECT * FROM bookings WHERE status = 'pending_payment'").all<BookingRow>();
+  for (const row of pending.results) await syncBooking(env, row).catch((e) => console.error("sync", row.id, e));
+
+  const now = Date.now();
+  const month = 30 * 86400000;
+  // Unpaid requests: delete 30 days after they ended up expired/cancelled/failed.
+  await env.DB.prepare(
+    "DELETE FROM booking_sessions WHERE booking_id IN (SELECT id FROM bookings WHERE status IN ('expired','cancelled','failed') AND created_at < ?)",
+  )
+    .bind(now - month)
+    .run();
+  await env.DB.prepare("DELETE FROM bookings WHERE status IN ('expired','cancelled','failed') AND created_at < ?").bind(now - month).run();
+  // Confirmed bookings: anonymise contact data 12 months after the last session.
+  await env.DB.prepare(
+    `UPDATE bookings SET client_name = 'anonymised', client_email = 'anonymised', client_phone = NULL, notes = NULL, venue_address = NULL
+     WHERE status = 'confirmed' AND last_end < ? AND client_email <> 'anonymised'`,
+  )
+    .bind(now - 12 * month)
+    .run();
+}
+
+export async function bookingByCheckout(env: Env, checkoutId: string): Promise<BookingRow | null> {
+  return env.DB.prepare("SELECT * FROM bookings WHERE sumup_checkout_id = ?").bind(checkoutId).first<BookingRow>();
+}
+
+export async function bookingById(env: Env, id: string): Promise<BookingRow | null> {
+  return env.DB.prepare("SELECT * FROM bookings WHERE id = ?").bind(id).first<BookingRow>();
+}
+
+export { epochToLocalDate };

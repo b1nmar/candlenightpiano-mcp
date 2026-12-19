@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "candlenightpiano-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "candlenightpiano-mcp", "database_id": "REPLACE_AFTER_D1_CREATE" }
+  ],
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "PUBLIC_BASE_URL": "https://mcp.candlenightpiano.com",
+    "NOTIFY_FROM": "reservas@candlenightpiano.com"
+  }
+  // Secrets (set with `npx wrangler secret put NAME`, never committed):
+  // GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_CALENDAR_ID, SUMUP_API_KEY, SUMUP_MERCHANT_CODE, NOTIFY_TO
+}

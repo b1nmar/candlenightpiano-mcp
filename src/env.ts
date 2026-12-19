@@ -1,0 +1,22 @@
+export interface Env {
+  DB: D1Database;
+  /** Cloudflare Email Routing binding; can only send to verified destination addresses. */
+  EMAIL?: SendEmail;
+
+  PUBLIC_BASE_URL: string; // e.g. https://mcp.candlenightpiano.com
+  NOTIFY_FROM: string; // e.g. reservas@candlenightpiano.com
+
+  // Secrets (wrangler secret put ...). Never committed.
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  GOOGLE_CALENDAR_ID?: string;
+  SUMUP_API_KEY?: string;
+  SUMUP_MERCHANT_CODE?: string;
+  NOTIFY_TO?: string;
+
+  /** Domain-verification token for the ChatGPT plugin directory (public value). */
+  OPENAI_APPS_CHALLENGE?: string;
+
+  // Local development only.
+  ALLOW_NO_CALENDAR?: string;
+  FAKE_PAYMENTS?: string;
+}
