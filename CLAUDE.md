@@ -71,15 +71,14 @@ Para asistentes que **navegan** sin tener el MCP instalado (ChatGPT, Claude, Gro
   -d '{"url":"https://mcp.candlenightpiano.com"}'`): **nivel 4/5** (antes 0). El 5 pediría OAuth/A2A/Web Bot Auth: no
   aplica a un servidor sin login. La web también está en **nivel 4** desde el 19-dic-2026 (ver abajo).
 
-## Worker de la web `candlenightpiano-site` (carpeta `site/`)
+## Web candlenightpiano.com: Worker `candlenightpiano-site` (vive en el repo de la web)
 
-Delante de candlenightpiano.com (GitHub Pages sigue siendo el origen; el Worker no cambia las páginas). Añade cabecera
-`Link` + `Vary: Accept` al HTML, negociación Markdown (`index.md` de las guías, `llms.txt` para `/`, o
-`env.AI.toMarkdown` para el resto), `/.well-known/api-catalog` (copia la del MCP) y redirige www → apex.
-Desplegar: `npx wrangler deploy -c site/wrangler.jsonc`. Rutas `candlenightpiano.com/*` y `www.candlenightpiano.com/*`.
-Solo actúa porque los 9 registros DNS de la web (4 A + 4 AAAA de GitHub Pages + CNAME www) están **proxied**
-(nube naranja, desde el 19-dic-2026; SSL «Full», no «Strict», para que la renovación del certificado de GitHub no
-rompa nada). Volver atrás: poner esos registros en «DNS only» (el Worker deja de actuar al instante).
+Desde el 19-dic-2026 la web **ya no está en GitHub Pages**: la sirve el Worker `candlenightpiano-site` con Static
+Assets, cuyo código y config están en el repo de la web (`_web/wrangler.jsonc`, `_web/worker/index.ts`; ver su
+`CLAUDE.md`). Despliega en cada push a `main` con Workers Builds (`npm run deploy` = `wrangler deploy` + IndexNow).
+Añade `Link` + `Vary: Accept`, negociación Markdown, `/.well-known/api-catalog` (copia la del MCP), www→apex,
+http→https y rangos de bytes para el vídeo. La carpeta `site/` de este repo (el Worker que iba delante de Pages) se
+retiró. Los registros DNS de la web siguen **proxied** (SSL «Full»); sin proxy, el Worker no actúa.
 AI Crawl Control: ningún bot bloqueado y «Bot Preference Sync» apagado (no tocar: reescribiría robots.txt).
 
 ## Secretos (Cloudflare, `npx wrangler secret put NAME`)
