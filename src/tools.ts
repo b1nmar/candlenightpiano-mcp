@@ -22,7 +22,7 @@ import {
 } from "./logic";
 import { WEEKDAY_NAMES } from "./time";
 
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.0.1";
 
 const serviceEnum = z
   .enum(["candle_night", "ambient", "hourly", "residency"])
@@ -58,7 +58,16 @@ async function run<T>(fn: () => Promise<T> | T) {
 
 export function createServer(env: Env): McpServer {
   const server = new McpServer(
-    { name: "candle-night-piano", title: "Candle Night Piano", version: SERVER_VERSION, websiteUrl: ARTIST.website },
+    {
+      name: "candle-night-piano",
+      title: "Candle Night Piano",
+      version: SERVER_VERSION,
+      websiteUrl: "https://mcp.candlenightpiano.com",
+      icons: [
+        { src: "https://mcp.candlenightpiano.com/icon.png", mimeType: "image/png", sizes: ["512x512"] },
+        { src: "https://mcp.candlenightpiano.com/icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+      ],
+    },
     {
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
       instructions:

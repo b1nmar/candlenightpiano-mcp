@@ -7,6 +7,7 @@ function layout(title: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root{color-scheme:dark}
   body{margin:0;background:#0d0a07;color:#efe6d8;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -37,6 +38,7 @@ export function landingPage(env: Env): string {
   return layout(
     "Candle Night Piano · MCP server",
     `<p class="eyebrow">Litus Piano presents</p>
+<img src="/icon.png" alt="" width="72" height="72" style="border-radius:16px;margin:6px 0 2px">
 <h1>Book Candle Night Piano from your AI assistant</h1>
 <p>This is the official <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server of <b>${ARTIST.name}</b>, a pianist based in Barcelona.
 Connect it to Claude, ChatGPT or any MCP client to check his rates, see his free dates and times, get an exact quote and book a performance, paying a ${BOOKING_RULES.deposit_eur} € deposit on SumUp.</p>

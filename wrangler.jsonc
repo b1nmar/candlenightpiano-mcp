@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "workers_dev": false,
+  "assets": { "directory": "./public" },
   "preview_urls": false,
   "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
   "triggers": { "crons": [] },

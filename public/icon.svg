@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#140f0a"/>
+  <circle cx="256" cy="150" r="150" fill="#ffd27a" fill-opacity="0.05"/>
+  <circle cx="256" cy="150" r="110" fill="#ffd27a" fill-opacity="0.07"/>
+  <circle cx="256" cy="150" r="72" fill="#ffd27a" fill-opacity="0.10"/>
+  <path d="M256 70 C 290 120, 296 150, 278 180 C 268 196, 244 196, 234 180 C 216 150, 222 120, 256 70 Z" fill="#e8b463"/>
+  <path d="M256 104 C 274 134, 276 152, 266 170 C 261 179, 251 179, 246 170 C 236 152, 238 134, 256 104 Z" fill="#fff0c8"/>
+  <rect x="253" y="184" width="6" height="14" rx="3" fill="#5a4026"/>
+  <rect x="216" y="196" width="80" height="148" rx="14" fill="#f1e6d2"/>
+  <rect x="216" y="196" width="22" height="148" rx="10" fill="#ffffff" fill-opacity="0.35"/>
+  <g transform="translate(96 356)">
+    <rect width="320" height="82" rx="12" fill="#f4ece0"/>
+    <g stroke="#c9b48f" stroke-width="3">
+      <line x1="45.7" y1="0" x2="45.7" y2="82"/><line x1="91.4" y1="0" x2="91.4" y2="82"/>
+      <line x1="137.1" y1="0" x2="137.1" y2="82"/><line x1="182.8" y1="0" x2="182.8" y2="82"/>
+      <line x1="228.5" y1="0" x2="228.5" y2="82"/><line x1="274.2" y1="0" x2="274.2" y2="82"/>
+    </g>
+    <g fill="#140f0a">
+      <rect x="31" y="0" width="29" height="48" rx="4"/><rect x="77" y="0" width="29" height="48" rx="4"/>
+      <rect x="168" y="0" width="29" height="48" rx="4"/><rect x="214" y="0" width="29" height="48" rx="4"/>
+      <rect x="260" y="0" width="29" height="48" rx="4"/>
+    </g>
+  </g>
+</svg>
