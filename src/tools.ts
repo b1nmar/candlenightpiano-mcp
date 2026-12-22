@@ -120,7 +120,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
       description:
         "Biography, repertoire, occasions, coverage and official links of Litus Piano, the pianist behind Candle Night Piano.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "Get artist info", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => run(() => ARTIST),
   );
@@ -137,7 +137,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
           .optional()
           .describe("true to also receive the 3 featured photos inline as images (a larger response). Default false: links only."),
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "Get photos and demo video", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ include_images }) => {
       const result = ok(MEDIA);
@@ -153,7 +153,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
       description:
         "All services Litus offers with their prices (EUR, excluding VAT), what the client must provide, travel fees by zone, working hours, booking rules, deposit and cancellation policy.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "List services and rates", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () =>
       run(() => ({
@@ -196,7 +196,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         date_to: dateStr.optional().describe("Last date to check, YYYY-MM-DD. Omit to check a single day."),
         hours: z.number().min(1).max(4).optional().describe("Only for service=hourly: length in hours (1–4, steps of 0.5)."),
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "Check availability", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ service, date_from, date_to, hours }) => run(() => checkAvailability(env, service, date_from, date_to, hours)),
   );
@@ -213,7 +213,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         hours: z.number().min(1).max(4).optional().describe("Only for service=hourly: length in hours (1–4, steps of 0.5)."),
         sessions: z.number().int().min(2).max(12).optional().describe("Only for service=residency: number of sessions in the first block (2–12). Defaults to 2."),
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "Quote a performance", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ service, travel_zone, hours, sessions }) => run(() => quote(service, travel_zone, hours, sessions)),
   );
@@ -247,7 +247,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         notes: z.string().max(1000).optional().describe("Anything Litus should know: piano available (except residencies, where Litus brings his), room size, indoor or outdoor, audience size, requests."),
         accept_cancellation_policy: z.boolean().describe("true only if the client has read and explicitly accepted the cancellation policy."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { title: "Request a booking", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => run(() => requestBooking(env, args, channel)),
   );
@@ -264,7 +264,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         booking_id: z.string().min(5).max(20).describe("Booking ID returned by request_booking, e.g. CNP-7K3M9QX2PA."),
         client_email: z.string().email().describe("Email used in the booking request."),
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: "Get booking status", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ booking_id, client_email }) => run(() => getBookingStatus(env, booking_id, client_email)),
   );
@@ -280,7 +280,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
         client_email: z.string().email().describe("Email used in the booking request."),
         reason: z.string().max(500).optional().describe("Optional reason, passed on to Litus."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      annotations: { title: "Cancel a booking request", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     async ({ booking_id, client_email, reason }) => run(() => cancelBookingRequest(env, booking_id, client_email, reason)),
   );

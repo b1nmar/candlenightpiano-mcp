@@ -125,10 +125,12 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
   Ojo: el buscador de Plugins de claude.ai **no** consulta este registro.
 - **Web** (v1.9.0 de `b1nmar/LitusPiano`): sección «Reserva con tu asistente de IA» (10 idiomas), JSON-LD, `llms.txt`,
   `robots.txt`, `sitemap.xml`.
-- **Directorio de Claude:** textos listos en `docs/directory-claude.md`. Exige plan de pago: la cuenta personal
-  **«Litus Piano»** (Free) no puede enviar. Opciones: pase de invitado de 7 días de alguien con Pro/Max/Ultra individual
-  (las organizaciones Team/Enterprise no generan pases) o pagar un mes de Pro y cancelar la renovación. Decidido: enviar sin consultar antes a
-  Anthropic la duda de «financial transactions»; explicarla en la solicitud.
+- **Directorio de Claude:** **enviado el 22-dic-2026** desde la cuenta «Litus Piano» (Pro de prueba con un pase de
+  invitado), en revisión: `https://claude.ai/directory/manage/candle-night-piano` (slug `candle-night-piano`,
+  sin autenticación, categorías Productivity · Media & Entertainment · Travel · Creative). Respuestas de Anthropic al
+  email de esa cuenta. Textos usados en `docs/directory-claude.md`. El formulario pide `annotations.title` en cada
+  herramienta (añadido el 22-dic). Ojo: al volver al paso «Origen» se puso solo «Always required + OAuth»; revisar que
+  quede «Ninguna» antes de enviar cualquier cambio.
 - **ChatGPT:** paquete en `chatgpt/` (`plugin.json`, `mcp.json`, `assets/`, `build.sh`). Falta: cuenta de OpenAI
   Platform (lituspiano) + verificación individual, vídeo demo (`demo_recording_url`, probablemente requiere ChatGPT
   Plus), subir el ZIP en platform.openai.com/plugins, y poner el token de dominio en la var `OPENAI_APPS_CHALLENGE`
@@ -138,7 +140,8 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
 2. Resto de perfiles fuera de la web: Apple Business Connect, Bing Places, Bodas.net, Zankyou, bios de YouTube/TikTok.
-3. Conseguir plan de pago (pase de invitado o Pro) → enviar la solicitud al directorio de Claude desde la cuenta «Litus Piano».
+3. Directorio de Claude: en revisión desde el 22-dic-2026 (esperar email). **Cancelar el Pro de prueba de «Litus Piano»
+   (Ajustes → Facturación) antes del 28-dic-2026**; si los revisores llegan a reservar, sus pruebas caducan solas en 48 h.
 4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
 5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments) y el smoke `--read-only` de producción del
    MCP v1.3.0 (el bloqueo de LaLiga impedía llegar a Cloudflare desde casa; sí se vio la 1.3.0 desde fuera con
