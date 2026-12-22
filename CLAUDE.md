@@ -12,7 +12,7 @@ pagando una señal con SumUp. Lo pidió Litus el 19-dic-2026. Arranca del spec
 - **Producción:** `https://mcp.candlenightpiano.com/mcp` (canal Claude/genérico) y
   `https://mcp.candlenightpiano.com/chatgpt/mcp` (canal ChatGPT, sin enlace de pago). Página de ayuda `/`, `/privacy`,
   `/terms`, iconos `/icon.png` `/icon.svg` `/favicon.ico` (carpeta `public/`, assets estáticos del Worker).
-- **Repo:** público `b1nmar/candlenightpiano-mcp` (esta carpeta). La web es otro repo, `b1nmar/LitusPiano`, clonado en
+- **Repo:** público `b1nmar/candlenightpiano-mcp` (esta carpeta). La web es otro repo, `b1nmar/LitusPiano` (**privado** desde el 22-dic-2026), clonado en
   `_web/` (ignorado por git; tiene su propio `CLAUDE.md`). Versión actual: **v1.3.0**.
 
 ## Reglas de negocio (fuente de verdad: `src/config.ts`)
