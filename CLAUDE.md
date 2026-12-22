@@ -125,8 +125,9 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
   Ojo: el buscador de Plugins de claude.ai **no** consulta este registro.
 - **Web** (v1.9.0 de `b1nmar/LitusPiano`): sección «Reserva con tu asistente de IA» (10 idiomas), JSON-LD, `llms.txt`,
   `robots.txt`, `sitemap.xml`.
-- **Directorio de Claude:** **enviado el 22-dic-2026** desde la cuenta «Litus Piano» (Pro de prueba con un pase de
-  invitado), en revisión: `https://claude.ai/directory/manage/candle-night-piano` (slug `candle-night-piano`,
+- **Directorio de Claude:** enviado el 22-dic-2026 desde la cuenta «Litus Piano» (Pro de prueba con un pase de
+  invitado), **aprobado el mismo día como «community connector» (revisión automática) y publicado**. Ficha pública:
+  `https://claude.ai/directory/connectors/candle-night-piano` (tarda hasta 1 h en aparecer). Gestión: `https://claude.ai/directory/manage/candle-night-piano` (slug `candle-night-piano`,
   sin autenticación, categorías Productivity · Media & Entertainment · Travel · Creative). Respuestas de Anthropic al
   email de esa cuenta. Textos usados en `docs/directory-claude.md`. El formulario pide `annotations.title` en cada
   herramienta (añadido el 22-dic). Ojo: al volver al paso «Origen» se puso solo «Always required + OAuth»; revisar que
@@ -140,7 +141,7 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
 2. Resto de perfiles fuera de la web: Apple Business Connect, Bing Places, Bodas.net, Zankyou, bios de YouTube/TikTok.
-3. Directorio de Claude: en revisión desde el 22-dic-2026 (esperar email). **Cancelar el Pro de prueba de «Litus Piano»
+3. Directorio de Claude: publicado el 22-dic-2026 («community»; «verified» se pide a directory@anthropic.com). **Cancelar el Pro de prueba de «Litus Piano»
    (Ajustes → Facturación) antes del 28-dic-2026**; si los revisores llegan a reservar, sus pruebas caducan solas en 48 h.
 4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
 5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments) y el smoke `--read-only` de producción del
