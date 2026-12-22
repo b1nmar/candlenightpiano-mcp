@@ -143,14 +143,16 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 ## Pendientes (al 22-dic-2026)
 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
-2. Resto de perfiles fuera de la web: **Bodas.net primero** (la prueba del 22-dic mostró que Claude saca de ahí a los
-   pianistas de BCN ante una pregunta genérica), Zankyou, Apple Business Connect, Bing Places, bios de YouTube/TikTok.
+2. Resto de perfiles fuera de la web: Bodas.net creado y en revisión (22-dic; Claude saca de ahí a los pianistas de BCN
+   ante una pregunta genérica), GigHeaven también en revisión, Eventzone publicada
+   (https://eventzone.es/litus-piano) (Zankyou ya no existe: redirige a
+   Bodas.net). Faltan Apple Business Connect, Bing Places y las bios de YouTube/TikTok.
 3. Directorio de Claude: publicado el 22-dic-2026 («community»). **Hacia el 15-ene-2027: mirar el panel de Uso y pedir el
    sello «Verified»** (borrador y contexto en `docs/directory-claude.md`); revisar también Search Console → Rendimiento. **Cancelar el Pro de prueba de «Litus Piano»
    (Ajustes → Facturación) antes del 28-dic-2026**; si los revisores llegan a reservar, sus pruebas caducan solas en 48 h.
 4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
-5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments). El smoke `--read-only` de producción pasa
-   entero en `/mcp` y `/chatgpt/mcp` (22-dic-2026).
+5. IndexNow comprobado el 22-dic-2026 (56 avisos en Bing Webmaster Tools). Estado de Google, Bing y Brave en
+   `_web/docs/seo-ia.md`: en Google ya sale la web; en Brave Search (y en la búsqueda de Claude), todavía no.
 6. Sin comprobar si en Workers Builds quedó desactivado «Builds for non-production branches» (las ramas `release/*`
    solo subirían versiones de vista previa, sin efecto con `preview_urls: false`).
 

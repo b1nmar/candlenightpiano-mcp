@@ -24,6 +24,25 @@ as `com.candlenightpiano/booking` (domain-verified: the public key is served at
 version: bump `version` in `server.json`, then
 `mcp-publisher login http --domain candlenightpiano.com --private-key-file secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
 
+## Without MCP: live web pages
+
+Any assistant (or person) that can open a web page gets the same live data, no connector needed:
+
+- Free dates and prices: <https://mcp.candlenightpiano.com/availability>
+  (`?service=candle_night|ambient|hourly|residency&hours=1-4&from=YYYY-MM-DD&to=YYYY-MM-DD`)
+- Exact quote: <https://mcp.candlenightpiano.com/quote>
+  (`?service=hourly&hours=2&zone=barcelona_city|barcelona_province|catalonia|spain|europe`)
+- Booking form: <https://mcp.candlenightpiano.com/book> · JSON API: [`/openapi.json`](https://mcp.candlenightpiano.com/openapi.json)
+
+Text to paste into your assistant:
+
+> I want to hire Litus Piano, a pianist in Barcelona. Check his free dates and prices at
+> https://mcp.candlenightpiano.com/availability?service=hourly&hours=2 and tell me whether he is free on [date] for
+> [2 hours] of piano in [city], and what the total cost would be.
+
+In Claude, add the [Candle Night Piano MCP connector](https://claude.ai/directory/connectors/candle-night-piano) to book without
+leaving the chat.
+
 ## Tools
 
 | Tool | Kind | What it does |
@@ -46,12 +65,12 @@ All of them live in [`src/config.ts`](src/config.ts): the single source of truth
 | Candle Night Piano, 45 min by candlelight | 300 € |
 | Live piano ambience, 45 min, no candles | 200 € |
 | Live piano by the hour, 1–4 h | 180 €/h |
-| Resident pianist, weekly 1 h sessions, 4–12 per booking | 150 €/session |
+| Resident pianist, Litus's digital grand piano included: 1 h sessions, weekly or every two weeks, at least 2 a month, 2–12 per booking, no fixed term | 150 €/session |
 
 Travel: Barcelona city +0 € · province of Barcelona +40 € · rest of Catalonia +90 € · rest of Spain +200 € +
 accommodation · rest of Europe quoted case by case (per session for residencies).
 
-Hours (Europe/Madrid): Mon–Fri 18:00–23:00, Sat–Sun 11:00–23:00. At least 3 days' notice, up to 365 days ahead, one
+Hours (Europe/Madrid): Mon–Fri 18:00–23:00, Sat–Sun and Barcelona public holidays 11:00–23:00. At least 3 days' notice, up to 365 days ahead, one
 engagement per day, 60 min free before and after every performance.
 
 Deposit 100 €, deducted from the invoice. Refunded if the client cancels more than 30 days ahead or if Litus cancels.
