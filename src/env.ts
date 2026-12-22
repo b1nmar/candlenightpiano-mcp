@@ -6,6 +6,8 @@ export interface Env {
   BOOKING_FLOW?: Workflow<BookingFlowParams>;
   /** Cloudflare Email Routing binding; can only send to verified destination addresses. */
   EMAIL?: SendEmail;
+  /** Service binding to the website Worker (candlenightpiano-site), used to read its images. */
+  SITE?: Fetcher;
 
   PUBLIC_BASE_URL: string; // e.g. https://mcp.candlenightpiano.com
   NOTIFY_FROM: string; // e.g. reservas@candlenightpiano.com

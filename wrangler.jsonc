@@ -11,6 +11,9 @@
   "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
   "triggers": { "crons": [] },
   "workflows": [{ "name": "candlenightpiano-booking", "binding": "BOOKING_FLOW", "class_name": "BookingFlow" }],
+  // The website is another Worker in this account (candlenightpiano-site): a Worker cannot fetch another Worker on the
+  // same account through its public hostname, so get_media reads the featured photos through this service binding.
+  "services": [{ "binding": "SITE", "service": "candlenightpiano-site" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "candlenightpiano-mcp", "database_id": "1e330c12-fd37-47d0-8c48-71c5fc91588a" }
   ],

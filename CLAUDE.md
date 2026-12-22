@@ -61,6 +61,9 @@ disponibilidad, ciclo de vida), `src/tools.ts` (8 herramientas con title + annot
 - **Canal ChatGPT** (`/chatgpt/mcp`): mismas herramientas, pero `request_booking` y `get_booking_status` no devuelven el
   enlace de pago (OpenAI prohíbe vender servicios y enlazar a checkout); Litus lo reenvía desde el email de Google.
 - D1 `candlenightpiano-mcp` (id en `wrangler.jsonc`): `schema.sql` + `migrations/`.
+- **Service binding `SITE`** → Worker de la web `candlenightpiano-site`: `get_media` lee por ahí las fotos que incrusta.
+  Un Worker no puede pedir por la URL pública otro Worker de la misma cuenta (fallaba en silencio desde que la web pasó
+  a Worker el 19-dic; arreglado el 22-dic). Si se renombra el Worker de la web, cambiar `services` en `wrangler.jsonc`.
 
 ## Páginas en vivo y descubrimiento por agentes (v1.2.0, 19-dic-2026)
 
@@ -137,17 +140,17 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
   Plus), subir el ZIP en platform.openai.com/plugins, y poner el token de dominio en la var `OPENAI_APPS_CHALLENGE`
   (ruta `/.well-known/openai-apps-challenge` ya programada).
 
-## Pendientes (al 19-dic-2026)
+## Pendientes (al 22-dic-2026)
 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
-2. Resto de perfiles fuera de la web: Apple Business Connect, Bing Places, Bodas.net, Zankyou, bios de YouTube/TikTok.
+2. Resto de perfiles fuera de la web: **Bodas.net primero** (la prueba del 22-dic mostró que Claude saca de ahí a los
+   pianistas de BCN ante una pregunta genérica), Zankyou, Apple Business Connect, Bing Places, bios de YouTube/TikTok.
 3. Directorio de Claude: publicado el 22-dic-2026 («community»). **Hacia el 15-ene-2027: mirar el panel de Uso y pedir el
    sello «Verified»** (borrador y contexto en `docs/directory-claude.md`); revisar también Search Console → Rendimiento. **Cancelar el Pro de prueba de «Litus Piano»
    (Ajustes → Facturación) antes del 28-dic-2026**; si los revisores llegan a reservar, sus pruebas caducan solas en 48 h.
 4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
-5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments) y el smoke `--read-only` de producción del
-   MCP v1.3.0 (el bloqueo de LaLiga impedía llegar a Cloudflare desde casa; sí se vio la 1.3.0 desde fuera con
-   `POST https://isitagentready.com/api/scan`). Repetir `node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only`.
+5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments). El smoke `--read-only` de producción pasa
+   entero en `/mcp` y `/chatgpt/mcp` (22-dic-2026).
 6. Sin comprobar si en Workers Builds quedó desactivado «Builds for non-production branches» (las ramas `release/*`
    solo subirían versiones de vista previa, sin efecto con `preview_urls: false`).
 

@@ -65,11 +65,12 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** The featured photos as inline images, fetched from the website (cached at the edge for a day). */
-async function featuredImages(): Promise<Content[]> {
+async function featuredImages(env: Env): Promise<Content[]> {
   const out: Content[] = [];
   for (const p of MEDIA.photos.filter((x) => x.featured)) {
     try {
-      const r = await fetch(p.url, { cf: { cacheTtl: 86400, cacheEverything: true } } as RequestInit);
+      // Same-account Worker-to-Worker fetches over the public hostname fail: go through the service binding.
+      const r = env.SITE ? await env.SITE.fetch(p.url) : await fetch(p.url);
       if (!r.ok) throw new Error(`${p.url}: HTTP ${r.status}`);
       const data = toBase64(new Uint8Array(await r.arrayBuffer()));
       out.push({ type: "text", text: `Photo "${p.id}": ${p.caption}` });
@@ -142,7 +143,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
     async ({ include_images }) => {
       const result = ok(MEDIA);
       if (!include_images) return result;
-      return { content: [...result.content, ...(await featuredImages())] as Content[] };
+      return { content: [...result.content, ...(await featuredImages(env))] as Content[] };
     },
   );
 
