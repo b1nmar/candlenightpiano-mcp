@@ -141,7 +141,8 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
 2. Resto de perfiles fuera de la web: Apple Business Connect, Bing Places, Bodas.net, Zankyou, bios de YouTube/TikTok.
-3. Directorio de Claude: publicado el 22-dic-2026 («community»; «verified» se pide a directory@anthropic.com). **Cancelar el Pro de prueba de «Litus Piano»
+3. Directorio de Claude: publicado el 22-dic-2026 («community»). **Hacia el 15-ene-2027: mirar el panel de Uso y pedir el
+   sello «Verified»** (borrador y contexto en `docs/directory-claude.md`); revisar también Search Console → Rendimiento. **Cancelar el Pro de prueba de «Litus Piano»
    (Ajustes → Facturación) antes del 28-dic-2026**; si los revisores llegan a reservar, sus pruebas caducan solas en 48 h.
 4. ChatGPT: cuenta OpenAI Platform + verificación + demo + subir ZIP + token de dominio.
 5. Sin comprobar: el log de IndexNow en Workers Builds (Worker → Deployments) y el smoke `--read-only` de producción del

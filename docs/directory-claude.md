@@ -94,3 +94,32 @@ mcp-review@anthropic.com:
 > "financial transactions" restriction, or is it acceptable? If not, would a version that only files the request
 > (and the artist sends the payment link personally) be acceptable?
 > Thank you.
+
+## Sello «Verified» (pendiente, a partir del 15-ene-2027)
+
+Publicado como *community connector* el 22-dic-2026. «Verified» no se solicita con formulario: Anthropic escala solo los
+conectores que su sistema ve muy útiles (revisión manual, prueban cada herramienta), pero se puede pedir respondiendo al
+email de aprobación o escribiendo a directory@anthropic.com. Decidido esperar a mediados de enero para tener uso en el
+panel (claude.ai/directory/manage/candle-night-piano → Uso) y citar cifras si las hay. Borrador:
+
+> Subject: Verified review request – Candle Night Piano (candle-night-piano)
+>
+> Hello Directory team,
+>
+> Thank you for approving Candle Night Piano as a community connector. I'd like to ask for a Verified review.
+>
+> It's an authless remote MCP server for a self-employed pianist in Barcelona: live availability from the artist's own
+> calendar, exact quotes, and booking requests that hold a date for 48 hours. All 8 tools carry titles and
+> read-only/destructive annotations.
+>
+> The only write path, request_booking, returns a link to the artist's own SumUp hosted checkout for a 100 EUR deposit;
+> the connector never moves money or handles card data, and unpaid requests expire on their own or can be cancelled
+> with cancel_booking_request. Reviewers can test it end to end with any name and email (please don't pay the deposit).
+>
+> Listing: https://claude.ai/directory/connectors/candle-night-piano
+> Server: https://mcp.candlenightpiano.com/mcp
+>
+> Happy to provide anything else you need.
+>
+> Best regards,
+> Litus Piano
