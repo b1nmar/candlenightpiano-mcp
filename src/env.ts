@@ -9,6 +9,9 @@ export interface Env {
   /** Service binding to the website Worker (candlenightpiano-site), used to read its images. */
   SITE?: Fetcher;
 
+  /** Static files in public/. */
+  ASSETS?: Fetcher;
+
   PUBLIC_BASE_URL: string; // e.g. https://mcp.candlenightpiano.com
   NOTIFY_FROM: string; // e.g. reservas@candlenightpiano.com
 

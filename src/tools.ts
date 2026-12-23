@@ -9,6 +9,7 @@ import {
   HOLIDAYS,
   MEDIA,
   PAYMENT_NOTE,
+  PAYMENT_NOTE_CHATGPT,
   SCHEDULE,
   SERVICES,
   TRAVEL_ZONES,
@@ -123,7 +124,8 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
       inputSchema: {},
       annotations: { title: "Get artist info", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async () => run(() => ARTIST),
+    // ChatGPT plugins may not link to a page that starts a purchase: no booking form there.
+    async () => run(() => (chatgpt ? { ...ARTIST, booking_form: undefined } : ARTIST)),
   );
 
   server.registerTool(
@@ -180,7 +182,7 @@ export function createServer(env: Env, channel: Channel = "claude"): McpServer {
           deposit_eur: BOOKING_RULES.deposit_eur,
         },
         vat: VAT_NOTE,
-        payment: PAYMENT_NOTE,
+        payment: chatgpt ? PAYMENT_NOTE_CHATGPT : PAYMENT_NOTE,
         cancellation_policy: CANCELLATION_POLICY,
       })),
   );

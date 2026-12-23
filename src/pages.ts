@@ -101,7 +101,7 @@ Connect it to Claude, ChatGPT or any MCP client to check his rates, see his free
 <h2>Cancellation policy</h2>
 <ul>${CANCELLATION_POLICY.map((c) => `<li>${c}</li>`).join("")}</ul>
 <h2>Support</h2>
-<p>Questions or problems: the contact options at <a href="${ARTIST.website}/#reservar">candlenightpiano.com</a>. Source code: <a href="https://github.com/b1nmar/candlenightpiano-mcp">github.com/b1nmar/candlenightpiano-mcp</a>.</p>`,
+<p>Questions or problems: the contact options at <a href="${ARTIST.website}/#reserva">candlenightpiano.com</a>. Source code: <a href="https://github.com/b1nmar/candlenightpiano-mcp">github.com/b1nmar/candlenightpiano-mcp</a>.</p>`,
   );
 }
 
@@ -114,7 +114,7 @@ export function privacyPage(): string {
 <p>This policy covers the Candle Night Piano MCP server at <code>mcp.candlenightpiano.com</code>, which lets AI assistants (such as Claude or ChatGPT) check the rates and availability of the pianist Litus Piano and request bookings on behalf of their users.</p>
 
 <h2>Who is responsible</h2>
-<p>${ARTIST.name}, pianist based in Barcelona, Spain. Contact: through the options at <a href="${ARTIST.website}/#reservar">candlenightpiano.com</a>.</p>
+<p>${ARTIST.name}, pianist based in Barcelona, Spain. Contact: through the options at <a href="${ARTIST.website}/#reserva">candlenightpiano.com</a>.</p>
 
 <h2>What data we receive</h2>
 <ul>
@@ -142,7 +142,7 @@ export function privacyPage(): string {
 </ul>
 
 <h2>Your rights</h2>
-<p>You can ask for access to, correction or deletion of your data, or object to its use, through the contact options at <a href="${ARTIST.website}/#reservar">candlenightpiano.com</a>. You can also complain to the Spanish data protection authority (<a href="https://www.aepd.es">AEPD</a>).</p>`,
+<p>You can ask for access to, correction or deletion of your data, or object to its use, through the contact options at <a href="${ARTIST.website}/#reserva">candlenightpiano.com</a>. You can also complain to the Spanish data protection authority (<a href="https://www.aepd.es">AEPD</a>).</p>`,
   );
 }
 

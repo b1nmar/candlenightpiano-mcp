@@ -10,7 +10,7 @@ export const ARTIST = {
   show: "Candle Night Piano",
   base_city: "Barcelona, Spain",
   website: "https://candlenightpiano.com",
-  booking_form: "https://candlenightpiano.com/#reservar",
+  booking_form: "https://candlenightpiano.com/#fechas",
   youtube: "https://www.youtube.com/@LitusPiano",
   tiktok: "https://www.tiktok.com/@litus_piano",
   whatsapp_username: "En_Litos",
@@ -266,6 +266,10 @@ export const CANCELLATION_POLICY = [
 
 export const PAYMENT_NOTE =
   "The deposit is paid on a SumUp secure payment page (card, Apple Pay or Google Pay). The MCP server never sees card details.";
+
+/** ChatGPT channel: nothing is paid or linked there. */
+export const PAYMENT_NOTE_CHATGPT =
+  "Nothing is paid in ChatGPT. Litus agrees the deposit with the client by email after the request.";
 
 // Photos and demo video served by the website (repo b1nmar/LitusPiano, folder assets/).
 // Only media of real performances or of Litus himself; the AI-generated hero clips are left out on purpose.

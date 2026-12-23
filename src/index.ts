@@ -1,3 +1,4 @@
+import { video } from "./video";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "./env";
 import { bookingByCheckout, bookingById, syncBooking, type Channel } from "./logic";
@@ -115,6 +116,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
+    if (path.startsWith("/review/") && (request.method === "GET" || request.method === "HEAD")) return video(request, env);
     if (path === "/mcp") return handleMcp(request, env);
     // ChatGPT plugins may not link to a checkout page: same tools, but the deposit link is emailed by Litus.
     if (path === "/chatgpt/mcp") return handleMcp(request, env, "chatgpt");

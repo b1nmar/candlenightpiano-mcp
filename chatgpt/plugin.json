@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "candle-night-piano",
-  "version": "1.0.0",
-  "description": "Find out what Litus Piano, a pianist based in Barcelona, offers, check his live availability, get an exact quote and send a booking request.",
+  "version": "1.0.2",
+  "description": "Find out what Litus Piano, a pianist based in Barcelona, offers, check his free dates, get a price breakdown and send a booking request.",
   "author": { "name": "Litus Piano", "url": "https://candlenightpiano.com" },
   "homepage": "https://mcp.candlenightpiano.com",
   "repository": "https://github.com/b1nmar/candlenightpiano-mcp",
@@ -13,9 +13,9 @@
       "interface": {
         "displayName": "Candle Night Piano",
         "shortDescription": "Book pianist Litus Piano",
-        "longDescription": "Candle Night Piano is the official plugin of Litus Piano, a pianist based in Barcelona who performs across Spain and Europe: candlelit concerts, live piano ambience for dinners and events, piano by the hour for weddings, and resident pianist sessions for hotels and restaurants.\n\nWhat you can do:\n- Learn about the artist, his repertoire (Chopin, Einaudi, Max Richter, Yann Tiersen, film soundtracks) and the occasions he plays for.\n- See the services, travel zones, working hours and cancellation policy.\n- Check his live availability: free dates and start times come from his own calendar.\n- Get an exact quote for a service and a place.\n- Send a booking request once you have confirmed the details: the date is held for 48 hours and the artist contacts you by email to agree on the details and the deposit.\n- Check or cancel a pending request.\n\nWho it is for: couples, event planners, hotels, restaurants and companies looking for a live pianist.\n\nLimitations: nothing is paid in ChatGPT. A request is not a confirmed booking until the artist confirms it with you outside ChatGPT. Performances outside Spain have their travel quoted case by case.",
+        "longDescription": "Candle Night Piano gives you information about Litus Piano, a pianist based in Barcelona, and lets you send him a booking request. He offers candlelit concerts, live background piano for dinners and events, piano by the hour, and resident pianist sessions for hotels and restaurants.\n\nWhat you can do:\n- Learn about the artist, his repertoire (Chopin, Einaudi, Max Richter, Yann Tiersen, film soundtracks) and the occasions he plays for.\n- See the services, travel zones, working hours and cancellation policy.\n- Check which dates and start times are free in his calendar.\n- Get a price breakdown for a service and a travel zone, excluding VAT.\n- Send a non-binding booking request once you have confirmed the details. The request holds the date for 48 hours and notifies the artist.\n- Check the status of a request, or cancel it while it is unpaid.\n\nWho it is for: couples, event planners, hotels, restaurants and companies looking for a live pianist.\n\nLimitations: a request is not a confirmed booking. The details and the deposit are arranged directly with the artist, outside ChatGPT, and nothing is paid here. Travel outside Spain is not priced by the plugin.",
         "developerName": "Litus Piano",
-        "category": "Lifestyle",
+        "category": "Entertainment",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://candlenightpiano.com",
         "supportURL": "https://candlenightpiano.com/#reserva",
@@ -52,7 +52,7 @@
               "expected_behavior": "Calls check_availability for the next month with service candle_night and lists the free Fridays and Saturdays with their start times in Europe/Madrid."
             },
             {
-              "description": "Exact quote",
+              "description": "Price breakdown",
               "prompt": "How much would 2 hours of live piano cost for a corporate dinner in Girona?",
               "tools_triggered": "quote_performance",
               "expected_behavior": "Calls quote_performance with service hourly, hours 2 and travel_zone catalonia, and explains the breakdown (performance fee, travel, deposit, balance) with the VAT note."
@@ -79,12 +79,12 @@
             }
           ]
         },
-        "demo_recording_url": "REPLACE_WITH_DEMO_VIDEO_URL",
+        "demo_recording_url": "https://mcp.candlenightpiano.com/review/chatgpt-demo.mp4",
         "commerce": false,
-        "commerce_description": "The plugin does not sell anything or process or link to payments in ChatGPT. It sends a non-binding booking request to an independent artist, who agrees the details and any deposit with the client directly by email, outside ChatGPT."
+        "commerce_description": "The plugin does not process payments or link to a checkout page in ChatGPT. It shows the public rates of an independent pianist for in-person live performances and sends him a non-binding booking request. The artist then emails the client to agree the details and to arrange a 100 EUR deposit, outside ChatGPT."
       },
       "publication": {
-        "countries": ["ES", "FR", "DE", "IT", "PT", "NL", "BE", "AT", "IE", "DK", "SE", "NO", "FI", "CH", "GB"],
+        "countries": ["ES", "FR", "DE", "IT", "PT", "NL", "BE", "AT", "IE", "DK", "SE", "NO", "FI", "CH", "GB", "AD", "LU", "PL", "US", "CA", "AU"],
         "release_notes": "First release."
       }
     }

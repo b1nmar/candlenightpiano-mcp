@@ -6,7 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "workers_dev": false,
-  "assets": { "directory": "./public" },
+  // Only the review video goes through the Worker first (byte ranges); the icons are served directly.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/review/*"] },
   "preview_urls": false,
   "routes": [{ "pattern": "mcp.candlenightpiano.com", "custom_domain": true }],
   "triggers": { "crons": [] },
@@ -19,7 +20,9 @@
   ],
   "vars": {
     "PUBLIC_BASE_URL": "https://mcp.candlenightpiano.com",
-    "NOTIFY_FROM": "reservas@candlenightpiano.com"
+    "NOTIFY_FROM": "reservas@candlenightpiano.com",
+    // Public domain-verification token of the ChatGPT plugin (served at /.well-known/openai-apps-challenge).
+    "OPENAI_APPS_CHALLENGE": "6sWurjGNiqZJThQVh6QAj7t9XX09Ot7PAxX9qZ_n_Zw"
   }
   // Secrets (set with `npx wrangler secret put NAME`, never committed):
   // GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_CALENDAR_ID, GOOGLE_BUSY_CALENDAR_IDS, SUMUP_API_KEY, SUMUP_MERCHANT_CODE
