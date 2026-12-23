@@ -4,11 +4,13 @@
 //                                 │ waitForEvent("booking-update", timeout = until hold expiry)
 //   SumUp webhook ──sendEvent──▶  │   → sync with SumUp → confirmed? done waiting
 //   cancel / status ──sendEvent─▶ │   → state changed? done waiting
+//                                 │ 12 h left → reminder email
 //                                 │ timeout → final check with SumUp, then expire and release the date
 //                                 │ sleep until the privacy deadline → delete or anonymise the personal data
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { Env } from "./env";
 import { bookingById, purgeBooking, syncBooking } from "./logic";
+import { mailClient, type MailKind } from "./mail";
 
 export interface BookingFlowParams {
   bookingId: string;
@@ -21,12 +23,26 @@ const MAX_SLEEP = 300 * DAY; // stay well under the platform's maximum sleep
 export class BookingFlow extends WorkflowEntrypoint<Env, BookingFlowParams> {
   async run(event: Readonly<WorkflowEvent<BookingFlowParams>>, step: WorkflowStep): Promise<string> {
     const id = event.payload.bookingId;
-    const expiresAt = await step.do("read hold deadline", async () => (await bookingById(this.env, id))?.expires_at ?? 0);
+    const { expiresAt, remindAt } = await step.do("read deadlines", async () => {
+      const row = await bookingById(this.env, id);
+      if (!row) return { expiresAt: 0, remindAt: 0 };
+      return { expiresAt: row.expires_at, remindAt: row.expires_at - (row.expires_at - row.created_at) / 4 }; // 12 h before the 48 h end
+    });
+    const mail = async (kind: MailKind) => {
+      try {
+        await step.do(`email ${kind}`, { retries: { limit: 5, delay: "1 minute", backoff: "exponential" } }, () => mailClient(this.env, id, kind));
+      } catch (e) {
+        console.error("client email failed", id, kind, e); // the booking goes on without it
+      }
+    };
+    await mail("booked");
 
     // 1. Wait for events until the booking leaves pending_payment or the hold expires.
     let status = "pending_payment";
+    let reminded = false;
     for (let i = 0; status === "pending_payment"; i++) {
-      const remaining = expiresAt + 60000 - Date.now();
+      const deadline = expiresAt + 60000;
+      const remaining = (!reminded && Date.now() < remindAt ? remindAt : deadline) - Date.now();
       let timedOut = false;
       if (remaining > 0) {
         try {
@@ -41,11 +57,17 @@ export class BookingFlow extends WorkflowEntrypoint<Env, BookingFlowParams> {
         const row = await bookingById(this.env, id);
         return row ? (await syncBooking(this.env, row)).status : "missing";
       });
-      if (timedOut && status === "pending_payment") {
+      if (status !== "pending_payment") break;
+      if (!reminded && Date.now() >= remindAt && Date.now() < expiresAt) {
+        reminded = true;
+        await mail("reminder");
+      } else if (timedOut && Date.now() >= deadline) {
         // syncBooking only expires after the deadline; give the clock a minute and try once more.
         await step.sleep(`grace ${i}`, "1 minute");
       }
     }
+
+    if (status === "confirmed" || status === "expired") await mail(status);
 
     // 2. Privacy: unpaid requests are deleted after 30 days; confirmed ones anonymised 12 months after the performance.
     const target = await step.do("privacy deadline", async () => {

@@ -133,6 +133,7 @@ export function privacyPage(): string {
 <li><b>Cloudflare</b> (hosting and database).</li>
 <li><b>Google</b> (Litus's Google Calendar, where the booking is noted and which notifies Litus by email).</li>
 <li><b>SumUp</b> (payment of the deposit, under its own privacy policy).</li>
+<li><b>Resend</b> (sends you the emails about your own booking: the hold, one reminder, and its confirmation or expiry; it keeps a log for 30 days).</li>
 </ul>
 <p>Some of these providers may process data outside the European Economic Area under the safeguards required by the GDPR.</p>
 

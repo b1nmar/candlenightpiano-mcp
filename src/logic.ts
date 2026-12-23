@@ -16,6 +16,7 @@ import {
 } from "./config";
 import type { Env } from "./env";
 import { busyIntervals, deleteEvent, insertEvent, patchEvent } from "./google";
+import { mailEnabled } from "./mail";
 import { notifyLitus } from "./notify";
 import { checkoutStatus, createCheckout, deactivateCheckout, paymentsConfigured } from "./sumup";
 import { pokeBooking, startBookingFlow } from "./workflow";
@@ -579,8 +580,8 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO bookings (id, created_at, status, service, hours, zone, city, country, venue_name, venue_address,
-        client_name, client_email, client_phone, organization, event_type, notes, quote_json, deposit, expires_at, last_end, channel)
-       VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        client_name, client_email, client_phone, organization, event_type, notes, quote_json, deposit, expires_at, last_end, channel, lang)
+       VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       now,
@@ -602,6 +603,7 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
       expiresAt,
       lastEnd,
       channel,
+      input.language ?? null,
     ),
     ...sessions.map((s) =>
       env.DB.prepare("INSERT INTO booking_sessions (booking_id, date, start_ms, end_ms) VALUES (?, ?, ?, ?)").bind(id, s.date, s.start_ms, s.end_ms),
@@ -741,9 +743,10 @@ function bookingDescription(
 
 // -------------------------------------------------------------- lifecycle
 
-interface BookingRow {
+export interface BookingRow {
   id: string;
   channel: string | null;
+  lang: string | null;
   created_at: number;
   status: string;
   service: ServiceId;
@@ -762,7 +765,7 @@ interface BookingRow {
   last_end: number;
 }
 
-async function loadSessions(env: Env, id: string) {
+export async function loadSessions(env: Env, id: string) {
   const r = await env.DB.prepare("SELECT date, start_ms, end_ms FROM booking_sessions WHERE booking_id = ? ORDER BY start_ms")
     .bind(id)
     .all<{ date: string; start_ms: number; end_ms: number }>();
@@ -882,6 +885,7 @@ export async function publicBooking(env: Env, id: string) {
     deposit: row.deposit,
     payment_url: row.status === "pending_payment" && row.channel !== "chatgpt" ? row.payment_url : null,
     expires_at: row.status === "pending_payment" ? row.expires_at : null,
+    emailed: mailEnabled(env, row.channel),
   };
 }
 

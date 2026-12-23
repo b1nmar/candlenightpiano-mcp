@@ -56,6 +56,10 @@ disponibilidad, ciclo de vida), `src/tools.ts` (8 herramientas con title + annot
   «Litus P». Los bloqueos personales de Litus (eventos «Ocupado») también restan disponibilidad.
 - **Avisos a Litus**: los emails nativos de Google Calendar (en «Actuaciones» → Otras notificaciones: nuevos, cambiados
   y cancelados por email). La descripción del evento lleva el enlace de pago de la señal.
+- **Emails al cliente** (`src/mail.ts`, textos en `src/mail-i18n.ts`, 10 idiomas): al reservar, recordatorio 12 h antes de caducar,
+  al pagar y al caducar. Los envía el Workflow de cada reserva con **Resend** (plan gratis), desde `NOTIFY_FROM`, con respuesta a
+  `CLIENT_REPLY_TO`. Sin el secreto `RESEND_API_KEY` no sale ninguno. El canal ChatGPT no los recibe. Nada de lo que escribe el
+  visitante entra en el email, salvo nombre y ciudad si son solo letras (evita que lo usen para spam). Prueba: `node test/mail.mjs`.
 - **SumUp REAL** (comercio `MAKNHZN2`, clave «MCP Candle Night Piano») con Hosted Checkout; existe además un entorno de
   prueba `M5S35SEG` con su clave «Test MCP…» (ya no se usa).
 - **Canal ChatGPT** (`/chatgpt/mcp`): mismas herramientas, pero `request_booking` y `get_booking_status` no devuelven el
@@ -102,7 +106,7 @@ AI Crawl Control: ningún bot bloqueado y «Bot Preference Sync» apagado (no to
 ## Secretos (Cloudflare, `npx wrangler secret put NAME`)
 
 `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CALENDAR_ID` (Actuaciones), `GOOGLE_BUSY_CALENDAR_IDS` (principal),
-`SUMUP_API_KEY`, `SUMUP_MERCHANT_CODE`. Las claves las teclea Litus; nunca en el repo ni en el chat.
+`SUMUP_API_KEY`, `SUMUP_MERCHANT_CODE`, `RESEND_API_KEY`, `CLIENT_REPLY_TO`. Las claves las teclea Litus; nunca en el repo ni en el chat.
 `secrets/` (ignorado por git, 700): clave JSON de la cuenta de servicio, `calendar-id.txt` (ID de Actuaciones) y clave
 ed25519 del registro MCP.
 

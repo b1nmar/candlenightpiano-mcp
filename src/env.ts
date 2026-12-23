@@ -24,6 +24,10 @@ export interface Env {
   SUMUP_API_KEY?: string;
   SUMUP_MERCHANT_CODE?: string;
   NOTIFY_TO?: string;
+  /** Emails to clients (src/mail.ts). Without the key none is sent. */
+  RESEND_API_KEY?: string;
+  CLIENT_REPLY_TO?: string; // where clients' replies go
+  RESEND_API_URL?: string; // tests only
 
   /** Domain-verification token for the ChatGPT plugin directory (public value). */
   OPENAI_APPS_CHALLENGE?: string;

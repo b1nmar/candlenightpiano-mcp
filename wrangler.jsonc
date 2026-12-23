@@ -27,6 +27,7 @@
   }
   // Secrets (set with `npx wrangler secret put NAME`, never committed):
   // GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_CALENDAR_ID, GOOGLE_BUSY_CALENDAR_IDS, SUMUP_API_KEY, SUMUP_MERCHANT_CODE
+  // RESEND_API_KEY and CLIENT_REPLY_TO: emails to clients (src/mail.ts); without the key none is sent.
   // Optional: NOTIFY_TO + a send_email binding named EMAIL, to also email Litus through Cloudflare Email Routing.
   // Not used in production: Google Calendar itself emails Litus when the MCP adds, changes or deletes an event.
 }
