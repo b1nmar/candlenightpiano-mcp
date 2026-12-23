@@ -17,7 +17,7 @@ export function paymentsConfigured(env: Env): boolean {
 
 export async function createCheckout(
   env: Env,
-  opts: { reference: string; amount: number; description: string; validUntil: number },
+  opts: { reference: string; amount: number; description: string; validUntil: number; returnUrl?: string },
 ): Promise<Checkout> {
   if (env.FAKE_PAYMENTS === "true") {
     return { id: `fake_${opts.reference}`, url: `${env.PUBLIC_BASE_URL}/fake-pay/${opts.reference}` };
@@ -33,7 +33,7 @@ export async function createCheckout(
       description: opts.description,
       valid_until: new Date(opts.validUntil).toISOString(),
       return_url: `${env.PUBLIC_BASE_URL}/sumup/webhook`,
-      redirect_url: `${env.PUBLIC_BASE_URL}/paid/${opts.reference}`,
+      redirect_url: opts.returnUrl ?? `${env.PUBLIC_BASE_URL}/paid/${opts.reference}`,
       hosted_checkout: { enabled: true },
     }),
   });

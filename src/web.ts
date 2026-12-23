@@ -3,7 +3,7 @@
 // Everything is computed on request from the same logic as the MCP tools; nothing runs on a schedule.
 import { ARTIST, BOOKING_RULES, CANCELLATION_POLICY, SERVICES, TRAVEL_ZONES, VAT_NOTE, type ServiceId, type TravelZoneId } from "./config";
 import type { Env } from "./env";
-import { type BookingInput, checkAvailability, quote, type Quote, requestBooking, UserError } from "./logic";
+import { type BookingInput, checkAvailability, holdSlot, quote, type Quote, requestBooking, UserError } from "./logic";
 import { layout } from "./pages";
 import { addDays, todayLocal } from "./time";
 
@@ -243,14 +243,18 @@ export function bookFormValues(p: URLSearchParams): FormValues {
   return v;
 }
 
-export function bookPage(v: FormValues, error?: string): string {
+/**
+ * The plain form: no JavaScript, everything prefillable from the URL, for assistants that browse. People are taken to the
+ * website's step-by-step form (`forward` = its address, run by a nonce-protected script).
+ */
+export function bookPage(v: FormValues, error?: string, forward?: { url: string; nonce: string }): string {
   const service = pick(v.service ?? null, SERVICE_IDS, "candle_night");
   const zone = pick(v.zone ?? null, ZONE_IDS, "barcelona_city");
   const f = (name: string, label: string, type = "text", extra = "") =>
     `<label>${label}<br><input name="${name}" type="${type}" value="${esc(v[name] ?? "")}" ${extra}></label>`;
   return layout(
     "Litus Piano · book online",
-    `<p class="eyebrow">Litus Piano · pianist in Barcelona</p><h1>Reservar · Book</h1>
+    `${forward ? `<script nonce="${forward.nonce}">location.replace(${JSON.stringify(forward.url).replace(/</g, "\\u003c")})</script>` : ""}<p class="eyebrow">Litus Piano · pianist in Barcelona</p><h1>Reservar · Book</h1>
 <p>Guarda la fecha ${BOOKING_RULES.hold_hours} h y paga una señal de ${BOOKING_RULES.deposit_eur} € con SumUp (se descuenta de la factura). The date is held for ${BOOKING_RULES.hold_hours} h; pay the ${BOOKING_RULES.deposit_eur} € deposit on SumUp to confirm it. <a href="/availability?service=${service}">See free dates</a>.</p>
 ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
 <form method="post" action="/book" class="book" toolname="book_litus_piano" tooldescription="Request a booking with pianist Litus Piano and get the SumUp deposit link">
@@ -281,33 +285,38 @@ ${f("event_type", "Tipo de evento · Event (wedding, dinner, hotel…)")}
   );
 }
 
+function bookingInput(v: FormValues): BookingInput {
+  const service = pick(v.service ?? null, SERVICE_IDS, "candle_night");
+  const input: BookingInput = {
+    service,
+    date: v.date ?? "",
+    start_time: (v.time ?? "").slice(0, 5),
+    hours: service === "hourly" ? num(v.hours) : undefined,
+    sessions: service === "residency" ? num(v.sessions) : undefined,
+    every_weeks: service === "residency" ? num(v.every_weeks) : undefined,
+    piano: service === "residency" ? (v.piano === "venue" ? "venue" : "litus") : undefined,
+    travel_zone: pick(v.zone ?? null, ZONE_IDS, "barcelona_city"),
+    city: v.city ?? "",
+    country: v.country || "Spain",
+    venue_name: v.venue || undefined,
+    client_name: v.name ?? "",
+    client_email: v.email ?? "",
+    client_phone: v.phone || undefined,
+    organization: v.organization || undefined,
+    event_type: v.event_type || undefined,
+    notes: v.notes || undefined,
+    accept_cancellation_policy: v.accept === "yes",
+  };
+  if (!input.city || !input.client_name) throw new UserError("Please fill in the city and your name.", "missing");
+  return input;
+}
+
 export async function submitBooking(env: Env, form: FormData): Promise<{ ok: true; html: string } | { ok: false; html: string }> {
   const v: FormValues = {};
   for (const [k, x] of form.entries()) if (typeof x === "string") v[k] = x.trim().slice(0, 1000);
   if (v.website) return { ok: false, html: bookPage(v, "The request could not be sent.") }; // honeypot
   try {
-    const service = pick(v.service ?? null, SERVICE_IDS, "candle_night");
-    const input: BookingInput = {
-      service,
-      date: v.date ?? "",
-      start_time: (v.time ?? "").slice(0, 5),
-      hours: service === "hourly" ? num(v.hours) : undefined,
-      sessions: service === "residency" ? num(v.sessions) : undefined,
-      every_weeks: service === "residency" ? num(v.every_weeks) : undefined,
-      piano: service === "residency" ? (v.piano === "venue" ? "venue" : "litus") : undefined,
-      travel_zone: pick(v.zone ?? null, ZONE_IDS, "barcelona_city"),
-      city: v.city ?? "",
-      country: v.country || "Spain",
-      venue_name: v.venue || undefined,
-      client_name: v.name ?? "",
-      client_email: v.email ?? "",
-      client_phone: v.phone || undefined,
-      organization: v.organization || undefined,
-      event_type: v.event_type || undefined,
-      notes: v.notes || undefined,
-      accept_cancellation_policy: v.accept === "yes",
-    };
-    if (!input.city || !input.client_name) throw new UserError("Please fill in the city and your name.");
+    const input = bookingInput(v);
     const r = await requestBooking(env, input, "web");
     const pay = "payment_url" in r.deposit ? r.deposit.payment_url : undefined;
     return {
@@ -326,4 +335,53 @@ ${pay ? `<p><a class="btn" href="${esc(pay)}">Pagar la señal con SumUp · Pay t
   } catch (e) {
     return { ok: false, html: bookPage(v, e instanceof UserError ? e.message : "The booking service is not responding. Nothing was charged. Please try again in a few minutes.") };
   }
+}
+
+// ------------------------------------------------------------------ JSON API of the website's booking page (/reservar/)
+
+type Json = Record<string, unknown>;
+
+/** Text fields of a JSON body, trimmed and capped like the plain form's. */
+export function jsonValues(body: Json): FormValues {
+  const v: FormValues = {};
+  for (const [k, x] of Object.entries(body)) if (typeof x === "string" || typeof x === "number") v[k] = String(x).trim().slice(0, 1000);
+  return v;
+}
+
+/** Short hash of the visitor's network (IPv6: its /64). Only used to cap simultaneous holds; deleted with the hold. */
+async function visitorId(ip: string): Promise<string> {
+  const net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${todayLocal()}|${net}`)));
+  return [...h.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function holdJson(env: Env, body: Json, ip: string) {
+  const v = jsonValues(body);
+  const service = pick(v.service ?? null, SERVICE_IDS, "candle_night");
+  return holdSlot(
+    env,
+    {
+      service,
+      date: v.date ?? "",
+      start_time: v.time ?? "",
+      hours: service === "hourly" ? num(v.hours) : undefined,
+      sessions: service === "residency" ? num(v.sessions) : undefined,
+      every_weeks: service === "residency" ? num(v.every_weeks) : undefined,
+    },
+    await visitorId(ip),
+    v.hold,
+  );
+}
+
+const LANGS = ["es", "en", "fr", "de", "it", "nl", "sv", "da", "no", "fi"] as const;
+
+export async function bookJson(env: Env, body: Json): Promise<{ booking_id: string }> {
+  const v = jsonValues(body);
+  if (v.website) throw new UserError("The request could not be sent."); // honeypot
+  const lang = pick(v.lang ?? null, LANGS, "en");
+  const r = await requestBooking(env, { ...bookingInput(v), language: lang }, "web", {
+    holdToken: v.hold,
+    returnUrl: (id) => `${env.SITE_URL}/reservar/?ref=${id}&lang=${lang}`,
+  });
+  return { booking_id: r.booking_id };
 }

@@ -20,6 +20,7 @@
   ],
   "vars": {
     "PUBLIC_BASE_URL": "https://mcp.candlenightpiano.com",
+    "SITE_URL": "https://candlenightpiano.com",
     "NOTIFY_FROM": "reservas@candlenightpiano.com",
     // Public domain-verification token of the ChatGPT plugin (served at /.well-known/openai-apps-challenge).
     "OPENAI_APPS_CHALLENGE": "6sWurjGNiqZJThQVh6QAj7t9XX09Ot7PAxX9qZ_n_Zw"

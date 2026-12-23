@@ -38,7 +38,12 @@ import {
 } from "./time";
 
 /** An error whose message is safe and useful to show to the client. */
-export class UserError extends Error {}
+export class UserError extends Error {
+  /** `code` lets the website show its own translated message. */
+  constructor(message: string, readonly code: string = "invalid") {
+    super(message);
+  }
+}
 
 // ---------------------------------------------------------------- pricing
 
@@ -238,7 +243,17 @@ interface Busy {
   bookedDays: Set<string>;
 }
 
-async function loadBusy(env: Env, fromDate: string, toDate: string): Promise<Busy> {
+/** Live 15-minute holds of the web form. Expired rows are ignored and swept on the way: no scheduled job. */
+async function openHolds(env: Env, fromDate: string, toDate: string, exceptToken?: string) {
+  const now = Date.now();
+  const r = await env.DB.prepare("SELECT token, date, start_ms, end_ms, expires_at FROM holds WHERE expires_at <= ? OR date BETWEEN ? AND ?")
+    .bind(now, fromDate, toDate)
+    .all<{ token: string; date: string; start_ms: number; end_ms: number; expires_at: number }>();
+  if (r.results.some((h) => h.expires_at <= now)) await env.DB.prepare("DELETE FROM holds WHERE expires_at <= ?").bind(now).run();
+  return r.results.filter((h) => h.expires_at > now && h.token !== exceptToken);
+}
+
+async function loadBusy(env: Env, fromDate: string, toDate: string, ownHold?: string): Promise<Busy> {
   const from = localToEpoch(fromDate, "00:00");
   const to = localToEpoch(addDays(toDate, 1), "00:00");
   let intervals: Interval[];
@@ -248,9 +263,10 @@ async function loadBusy(env: Env, fromDate: string, toDate: string): Promise<Bus
     console.error(e);
     throw new UserError(
       "Litus's calendar cannot be read right now, so availability cannot be confirmed. Please try again in a few minutes, or contact Litus through https://candlenightpiano.com.",
+      "unavailable",
     );
   }
-  const sessions = await openSessions(env, fromDate, toDate);
+  const sessions = [...(await openSessions(env, fromDate, toDate)), ...(await openHolds(env, fromDate, toDate, ownHold))];
   const bookedDays = new Set<string>();
   const perDay = new Map<string, number>();
   for (const s of sessions) {
@@ -381,6 +397,14 @@ export interface BookingInput {
   event_type?: string;
   notes?: string;
   accept_cancellation_policy: boolean;
+  /** Language of the web form, so Litus knows how to write to the client. */
+  language?: string;
+}
+
+/** Extras of the web form: its own 15-minute hold and where SumUp sends the client back. */
+export interface WebOptions {
+  holdToken?: string;
+  returnUrl?: (bookingId: string) => string;
 }
 
 const ID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -410,6 +434,97 @@ function sessionDates(service: ServiceId, date: string, sessions?: number, every
   return Array.from({ length: n }, (_, i) => addDays(date, step * i));
 }
 
+interface Slot {
+  service: ServiceId;
+  date: string;
+  start_time: string;
+  hours?: number;
+  sessions?: number;
+  every_weeks?: number;
+}
+
+/** Validates date, time, notice and working hours, and returns every session of the request. */
+function planSessions(slot: Slot): { minutes: number; sessions: { date: string; start_ms: number; end_ms: number }[] } {
+  if (!isValidDate(slot.date)) throw new UserError("`date` must be in YYYY-MM-DD format.");
+  if (!isValidTime(slot.start_time)) throw new UserError("`start_time` must be in HH:MM 24-hour format, e.g. 20:00.");
+  if (minutesOf(slot.start_time) % BOOKING_RULES.slot_step_minutes !== 0) {
+    throw new UserError(`\`start_time\` must be on the hour or half hour (e.g. 20:00 or 20:30).`);
+  }
+  const minutes = durationMinutes(slot.service, slot.hours);
+  const dates = sessionDates(slot.service, slot.date, slot.sessions, slot.every_weeks);
+  const win = bookableWindow();
+  for (const d of dates) {
+    if (daysBetween(win.first, d) < 0) {
+      throw new UserError(`Bookings need at least ${BOOKING_RULES.min_notice_days} days' notice; the earliest date is ${win.first}.`, "taken");
+    }
+    if (daysBetween(d, win.last) < 0) throw new UserError(`Bookings are accepted until ${win.last}.`, "taken");
+    if (!withinSchedule(d, slot.start_time, minutes)) {
+      const w = hoursFor(d)!;
+      const day = holidayName(d) ?? WEEKDAY_NAMES[weekday(d)];
+      throw new UserError(
+        `${fmtWhen(d, slot.start_time, minutes)} is outside Litus's hours for ${day} (${w.start}–${w.end}; the performance must end by ${w.end}).`,
+        "taken",
+      );
+    }
+  }
+  const sessions = dates.map((d) => {
+    const s = localToEpoch(d, slot.start_time);
+    return { date: d, start_ms: s, end_ms: s + minutes * 60000 };
+  });
+  return { minutes, sessions };
+}
+
+/** Fails unless Litus is free for every session. `ownHold` ignores the caller's own 15-minute hold. */
+async function assertFree(env: Env, slot: Slot, minutes: number, dates: string[], ownHold?: string): Promise<void> {
+  const busy = await loadBusy(env, dates[0], dates[dates.length - 1], ownHold);
+  const taken = dates.filter((d) => !slotFree(busy, d, slot.start_time, minutes));
+  if (taken.length) {
+    throw new UserError(
+      `Litus is not available on ${taken.map((d) => fmtWhen(d, slot.start_time, minutes)).join("; ")}. Use check_availability to find another time.`,
+      taken.includes(dates[0]) ? "taken" : "taken_series",
+    );
+  }
+}
+
+const HOLD_TOKEN = /^[0-9a-f]{32}$/;
+
+/**
+ * Keeps a date for one visitor of the web form while they fill it in. Replaces the visitor's previous hold.
+ * The insert is a single conditional statement, so two visitors can never hold the same day.
+ */
+export async function holdSlot(env: Env, slot: Slot, visitor: string, previous?: string): Promise<{ token: string; seconds: number }> {
+  const { minutes, sessions } = planSessions(slot);
+  const old = previous && HOLD_TOKEN.test(previous) ? previous : "";
+  const dates = sessions.map((s) => s.date);
+  await assertFree(env, slot, minutes, dates, old);
+
+  const now = Date.now();
+  const caps = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT token) AS total, COUNT(DISTINCT CASE WHEN visitor = ? THEN token END) AS mine FROM holds WHERE expires_at > ? AND token <> ?",
+  )
+    .bind(visitor, now, old)
+    .first<{ total: number; mine: number }>();
+  if ((caps?.mine ?? 0) >= BOOKING_RULES.max_holds_per_visitor || (caps?.total ?? 0) >= BOOKING_RULES.max_holds_total) {
+    throw new UserError("Too many dates on hold right now. The booking can still be completed without the hold.", "no_hold");
+  }
+
+  const token = crypto.randomUUID().replace(/-/g, "");
+  const expires_at = now + BOOKING_RULES.form_hold_minutes * 60000;
+  const rows = JSON.stringify(sessions);
+  const [, ins] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM holds WHERE token = ?").bind(old),
+    env.DB.prepare(
+      `INSERT INTO holds (token, visitor, expires_at, date, start_ms, end_ms)
+       SELECT ?1, ?2, ?3, json_extract(value, '$.date'), json_extract(value, '$.start_ms'), json_extract(value, '$.end_ms') FROM json_each(?4)
+       WHERE NOT EXISTS (SELECT 1 FROM holds h WHERE h.expires_at > ?5 AND h.date IN (SELECT json_extract(value, '$.date') FROM json_each(?4)))
+         AND NOT EXISTS (SELECT 1 FROM booking_sessions s JOIN bookings b ON b.id = s.booking_id
+           WHERE b.status IN ('pending_payment','confirmed') AND s.date IN (SELECT json_extract(value, '$.date') FROM json_each(?4)))`,
+    ).bind(token, visitor, expires_at, rows, now),
+  ]);
+  if (!ins.meta.changes) throw new UserError("Someone else is booking that date right now. Please choose another one.", "taken");
+  return { token, seconds: BOOKING_RULES.form_hold_minutes * 60 }; // a duration, so a visitor's wrong clock does not matter
+}
+
 /** Residency details for Litus's calendar event, in Spanish. */
 function residencyLine(input: BookingInput): string {
   if (input.service !== "residency") return "";
@@ -424,7 +539,7 @@ function fmtWhen(date: string, start: string, minutes: number): string {
 /** Where a request comes from. ChatGPT plugins may not link to a checkout, so Litus forwards the link himself. */
 export type Channel = "claude" | "chatgpt" | "web";
 
-export async function requestBooking(env: Env, input: BookingInput, channel: Channel = "claude") {
+export async function requestBooking(env: Env, input: BookingInput, channel: Channel = "claude", web: WebOptions = {}) {
   if (!input.accept_cancellation_policy) {
     throw new UserError(
       "The client must read and accept the cancellation policy before requesting a booking. Show it to them (list_services_and_rates) and ask.",
@@ -433,36 +548,19 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
   if (!paymentsConfigured(env)) {
     throw new UserError("Online booking is temporarily unavailable. Please contact Litus through https://candlenightpiano.com.");
   }
-  if (!isValidDate(input.date)) throw new UserError("`date` must be in YYYY-MM-DD format.");
-  if (!isValidTime(input.start_time)) throw new UserError("`start_time` must be in HH:MM 24-hour format, e.g. 20:00.");
-  if (minutesOf(input.start_time) % BOOKING_RULES.slot_step_minutes !== 0) {
-    throw new UserError(`\`start_time\` must be on the hour or half hour (e.g. 20:00 or 20:30).`);
-  }
   const email = normalizeEmail(input.client_email);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new UserError("`client_email` is not a valid email address.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new UserError("`client_email` is not a valid email address.", "email");
 
-  const minutes = durationMinutes(input.service, input.hours);
-  const dates = sessionDates(input.service, input.date, input.sessions, input.every_weeks);
+  const { minutes, sessions } = planSessions(input);
+  const dates = sessions.map((x) => x.date);
   const q = quote(input.service, input.travel_zone, input.hours, input.sessions);
-  const win = bookableWindow();
-  for (const d of dates) {
-    if (daysBetween(win.first, d) < 0) throw new UserError(`Bookings need at least ${BOOKING_RULES.min_notice_days} days' notice; the earliest date is ${win.first}.`);
-    if (daysBetween(d, win.last) < 0) throw new UserError(`Bookings are accepted until ${win.last}.`);
-    if (!withinSchedule(d, input.start_time, minutes)) {
-      const w = hoursFor(d)!;
-      const day = holidayName(d) ?? WEEKDAY_NAMES[weekday(d)];
-      throw new UserError(
-        `${fmtWhen(d, input.start_time, minutes)} is outside Litus's hours for ${day} (${w.start}–${w.end}; the performance must end by ${w.end}).`,
-      );
-    }
-  }
 
   // Abuse limits.
   const openByEmail = await env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pending_payment' AND client_email = ?")
     .bind(email)
     .first<{ n: number }>();
   if ((openByEmail?.n ?? 0) >= BOOKING_RULES.max_open_requests_per_email) {
-    throw new UserError("This email already has several unpaid booking requests. Pay or cancel one of them first.");
+    throw new UserError("This email already has several unpaid booking requests. Pay or cancel one of them first.", "too_many");
   }
   const openTotal = await env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pending_payment'").first<{ n: number }>();
   if ((openTotal?.n ?? 0) >= BOOKING_RULES.max_open_requests_total) {
@@ -470,21 +568,12 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
   }
 
   // Live availability for every session.
-  const busy = await loadBusy(env, dates[0], dates[dates.length - 1]);
-  const taken = dates.filter((d) => !slotFree(busy, d, input.start_time, minutes));
-  if (taken.length) {
-    throw new UserError(
-      `Litus is not available on ${taken.map((d) => fmtWhen(d, input.start_time, minutes)).join("; ")}. Use check_availability to find another time.`,
-    );
-  }
+  const ownHold = web.holdToken && HOLD_TOKEN.test(web.holdToken) ? web.holdToken : undefined;
+  await assertFree(env, input, minutes, dates, ownHold);
 
   const id = newBookingId();
   const now = Date.now();
   const expiresAt = now + (env.DEV_HOLD_SECONDS ? Number(env.DEV_HOLD_SECONDS) * 1000 : BOOKING_RULES.hold_hours * 3600000);
-  const sessions = dates.map((d) => {
-    const s = localToEpoch(d, input.start_time);
-    return { date: d, start_ms: s, end_ms: s + minutes * 60000 };
-  });
   const lastEnd = sessions[sessions.length - 1].end_ms;
 
   await env.DB.batch([
@@ -529,7 +618,7 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
     .first<{ n: number }>();
   if ((clash?.n ?? 0) > 0) {
     await env.DB.prepare("UPDATE bookings SET status = 'failed' WHERE id = ?").bind(id).run();
-    throw new UserError("That date was booked a moment ago by someone else. Use check_availability to find another time.");
+    throw new UserError("That date was booked a moment ago by someone else. Use check_availability to find another time.", "taken");
   }
 
   const s = SERVICES[input.service];
@@ -541,6 +630,7 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
       amount: q.deposit,
       description: `Candle Night Piano · deposit ${id} · ${dates[0]}`,
       validUntil: expiresAt,
+      returnUrl: web.returnUrl?.(id),
     });
     for (const [i, sess] of sessions.entries()) {
       const evId = await insertEvent(env, {
@@ -560,8 +650,10 @@ export async function requestBooking(env: Env, input: BookingInput, channel: Cha
     await env.DB.prepare("UPDATE bookings SET status = 'failed', calendar_event_ids = ? WHERE id = ?").bind(JSON.stringify(eventIds), id).run();
     throw new UserError(
       "The booking request could not be completed because the payment or calendar service did not respond. Nothing was charged and no date was held. Please try again in a few minutes, or contact Litus through https://candlenightpiano.com.",
+      "unavailable",
     );
   }
+  if (ownHold) await env.DB.prepare("DELETE FROM holds WHERE token = ?").bind(ownHold).run();
 
   await env.DB.prepare("UPDATE bookings SET sumup_checkout_id = ?, payment_url = ?, calendar_event_ids = ? WHERE id = ?")
     .bind(checkout.id, checkout.url, JSON.stringify(eventIds), id)
@@ -636,10 +728,11 @@ function bookingDescription(
     `Email: ${email}`,
     input.client_phone ? `Teléfono: ${input.client_phone}` : "",
     input.event_type ? `Tipo de evento: ${input.event_type}` : "",
+    input.language ? `Idioma del cliente: ${input.language}` : "",
     input.notes ? `Notas: ${input.notes}` : "",
     `Presupuesto: ${q.total_note} (actuación ${q.performance_fee} € + desplazamiento ${q.travel.total ?? "a presupuesto"})`,
     `Señal: ${q.deposit} € · caduca ${epochToLocalIso(expiresAt)}`,
-    `Canal: ${channel === "chatgpt" ? "ChatGPT · REENVÍA al cliente el enlace de pago de abajo" : channel === "web" ? "Formulario web /book (el cliente ya tiene el enlace)" : "Claude / MCP (el cliente ya tiene el enlace)"}`,
+    `Canal: ${channel === "chatgpt" ? "ChatGPT · REENVÍA al cliente el enlace de pago de abajo" : channel === "web" ? "Formulario web (el cliente ya tiene el enlace)" : "Claude / MCP (el cliente ya tiene el enlace)"}`,
     `Enlace de pago de la señal: ${paymentUrl}`,
   ]
     .filter(Boolean)
@@ -760,6 +853,35 @@ export async function getBookingStatus(env: Env, bookingId: string, email: strin
       payment_url: row.status === "pending_payment" && row.channel !== "chatgpt" ? row.payment_url : null,
     },
     hold_expires_at: row.status === "pending_payment" ? epochToLocalIso(row.expires_at) : null,
+  };
+}
+
+/**
+ * What the website's booking page shows. The booking ID is unguessable and only the client and Litus have it; even so,
+ * it returns no contact details. ChatGPT bookings never expose the payment link.
+ */
+export async function publicBooking(env: Env, id: string) {
+  const before = await bookingById(env, id);
+  if (!before || before.status === "failed") return null;
+  const row = await syncBooking(env, before);
+  if (row.status !== before.status) await pokeBooking(env, row.id);
+  const q = JSON.parse(row.quote_json) as Quote;
+  const sessions = await loadSessions(env, row.id);
+  return {
+    booking_id: row.id,
+    status: row.status,
+    service: row.service,
+    units: q.units,
+    zone: q.travel.zone,
+    city: row.city,
+    sessions: sessions.map((s) => ({ date: s.date, start: epochToLocalTime(s.start_ms), end: epochToLocalTime(s.end_ms) })),
+    total_excl_vat: q.total_excl_vat,
+    performance_fee: q.performance_fee,
+    unit_price: q.unit_price,
+    travel_total: q.travel.total,
+    deposit: row.deposit,
+    payment_url: row.status === "pending_payment" && row.channel !== "chatgpt" ? row.payment_url : null,
+    expires_at: row.status === "pending_payment" ? row.expires_at : null,
   };
 }
 

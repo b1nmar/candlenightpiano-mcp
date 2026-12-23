@@ -23,7 +23,8 @@ fechas y presupuesto), sin `request_booking` ni `cancel_booking_request`.
 
 Organización propia «Litus Piano» en OpenAI Platform, con **verificación individual hecha**. Para verificarse piden un método de pago
 guardado; se puede guardar la tarjeta sin comprar créditos (dejar apagada la recarga automática). No crear claves de API: no hacen falta.
-**Enviado a revisión el 23-dic-2026 (versión 1.0.2, «In review»)**; la respuesta llega por email a esa cuenta, sin plazo.
+**Enviado a revisión el 23-dic-2026 (versión 1.0.2, «In review»)**; la respuesta llega por email a esa cuenta.
+El panel da como **fecha estimada el 7-ene-2027**; hay un aviso programado en Claude para el 8-ene a las 19:00 (`revision-plugin-chatgpt`).
 
 **Pruebas en ChatGPT (23-dic-2026, cuenta de pruebas con plan Business, conector añadido en privado):** artista, servicios, fechas de enero
 (iguales que las del servidor) y presupuesto (450 € en Girona), bien; no cobra y no reserva sin datos ni aceptar las condiciones. Solicitud

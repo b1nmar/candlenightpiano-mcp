@@ -13,6 +13,8 @@ export interface Env {
   ASSETS?: Fetcher;
 
   PUBLIC_BASE_URL: string; // e.g. https://mcp.candlenightpiano.com
+  /** The website, whose /reservar/ page is the booking form for people. */
+  SITE_URL: string; // e.g. https://candlenightpiano.com
   NOTIFY_FROM: string; // e.g. reservas@candlenightpiano.com
 
   // Secrets (wrangler secret put ...). Never committed.

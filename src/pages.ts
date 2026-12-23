@@ -1,7 +1,7 @@
 import { ARTIST, BOOKING_RULES, CANCELLATION_POLICY, SERVICES, TRAVEL_ZONES, VAT_NOTE } from "./config";
 import type { Env } from "./env";
 
-const LAST_UPDATED = "2026-12-19";
+const LAST_UPDATED = "2026-12-23";
 
 export function layout(title: string, body: string, opts: { noindexForm?: boolean } = {}): string {
   return `<!DOCTYPE html>
@@ -119,6 +119,7 @@ export function privacyPage(): string {
 <h2>What data we receive</h2>
 <ul>
 <li><b>Questions about rates, availability and quotes</b>: only the parameters the assistant sends (service, dates, travel zone). They contain no personal data and are not stored.</li>
+<li><b>Choosing a date on the website's booking form</b>: the date is kept for you for ${BOOKING_RULES.form_hold_minutes} minutes, together with a shortened hash of your network address, used only to stop one visitor from blocking many dates. Both are deleted when the booking is made or shortly after the time is up.</li>
 <li><b>Booking requests</b>: the name, email and (optionally) phone number of the person booking, the organisation, the venue and its address, the event type and any notes you choose to add. This is what is needed to hold the date and contact you.</li>
 <li><b>Payments</b>: the deposit is paid on SumUp's own page. We never receive or store card numbers; we only ask SumUp whether the payment was completed.</li>
 </ul>

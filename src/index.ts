@@ -1,7 +1,7 @@
 import { video } from "./video";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "./env";
-import { bookingByCheckout, bookingById, syncBooking, type Channel } from "./logic";
+import { bookingByCheckout, bookingById, publicBooking, syncBooking, type Channel } from "./logic";
 import { aiCatalog, apiCatalog, LINK_HEADER, llmsTxt, openApi, robotsTxt, serverCard, sitemapXml, skillMd, skillsIndex } from "./agent";
 import { landingPage, paidPage, privacyPage, termsPage } from "./pages";
 import { todayLocal } from "./time";
@@ -11,7 +11,9 @@ import {
   availabilityPage,
   availabilityQuery,
   bookFormValues,
+  bookJson,
   bookPage,
+  holdJson,
   quoteJson,
   quoteMarkdown,
   quotePage,
@@ -111,6 +113,21 @@ async function handleMcp(request: Request, env: Env, channel: Channel = "claude"
   }
 }
 
+/** Writes from the website's booking page. Only that page may call them from a browser. */
+async function siteApi(request: Request, env: Env, run: (body: Record<string, unknown>) => Promise<unknown>): Promise<Response> {
+  const headers = { "access-control-allow-origin": env.SITE_URL, vary: "Origin", "cache-control": "no-store" };
+  if (request.headers.get("origin") !== env.SITE_URL) return Response.json({ error: "forbidden" }, { status: 403, headers });
+  try {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new UserError("Invalid request.");
+    return Response.json(await run(body as Record<string, unknown>), { headers });
+  } catch (e) {
+    if (e instanceof UserError) return Response.json({ error: e.code, message: e.message }, { status: e.code === "unavailable" ? 503 : 400, headers });
+    console.error("site api", e);
+    return Response.json({ error: "unavailable", message: "The booking service is not responding." }, { status: 503, headers });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -142,6 +159,10 @@ export default {
       const r = await submitBooking(env, await request.formData());
       return html(r.html, r.ok ? 200 : 400, { "cache-control": "no-store" });
     }
+    if (path === "/api/hold" && request.method === "POST") {
+      return siteApi(request, env, (body) => holdJson(env, body, request.headers.get("cf-connecting-ip") ?? "local"));
+    }
+    if (path === "/api/book" && request.method === "POST") return siteApi(request, env, (body) => bookJson(env, body));
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
@@ -176,6 +197,11 @@ export default {
         return json({ error: e instanceof UserError ? e.message : "Could not compute the quote." }, "application/json", 400);
       }
     }
+    const booking = path.match(/^\/api\/booking\/(CNP-[A-Z0-9]{6,12})$/);
+    if (booking) {
+      const b = await publicBooking(env, booking[1]);
+      return json(b ?? { error: "not_found" }, "application/json", b ? 200 : 404, { "cache-control": "no-store" });
+    }
     if (path === "/availability" || path === "/disponibilidad") {
       const q = availabilityQuery(url.searchParams);
       return wantsMarkdown(request)
@@ -187,7 +213,15 @@ export default {
       const asked = url.searchParams.has("service");
       return wantsMarkdown(request) ? markdown(quoteMarkdown(base, q, asked)) : html(quotePage(base, q, asked));
     }
-    if (path === "/book" || path === "/reservar") return html(bookPage(bookFormValues(url.searchParams)), 200, { "cache-control": "no-store" });
+    if (path === "/book" || path === "/reservar") {
+      // People go on to the website's form; assistants without JavaScript (or with ?plain=1) stay on this one.
+      const nonce = crypto.randomUUID();
+      const forward = url.searchParams.has("plain") ? undefined : { url: `${env.SITE_URL}/reservar/${url.search}`, nonce };
+      return html(bookPage(bookFormValues(url.searchParams), undefined, forward), 200, {
+        "cache-control": "no-store",
+        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'self'`,
+      });
+    }
 
     if (path === "/") return wantsMarkdown(request) ? markdown(llmsTxt(base)) : html(landingPage(env));
     if (path === "/privacy") return html(privacyPage());

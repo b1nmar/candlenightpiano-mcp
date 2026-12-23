@@ -243,6 +243,10 @@ export const BOOKING_RULES = {
   max_performances_per_day: 1,
   /** Unpaid booking requests are released after this many hours. */
   hold_hours: 48,
+  /** The web form keeps the chosen date this long for the visitor who is filling it in; then the 48 h hold follows. */
+  form_hold_minutes: 15,
+  max_holds_per_visitor: 3,
+  max_holds_total: 40,
   /** Fixed deposit paid by card to lock the date; deducted from the final invoice. */
   deposit_eur: 100,
   /** Abuse limits. */

@@ -70,7 +70,13 @@ disponibilidad, ciclo de vida), `src/tools.ts` (8 herramientas con title + annot
 Para asistentes que **navegan** sin tener el MCP instalado (ChatGPT, Claude, Grok, Perplexity, Gemini): `src/web.ts`.
 - `/availability` (`/disponibilidad`): fechas libres en vivo (60 días, `?service=&hours=&from=&to=`), con enlace
   «Book» prerrellenado por día. Caché de 5 min en el edge (no martillear Google). `/quote` (`/presupuesto`).
-- `/book` (`/reservar`): formulario web → `requestBooking(..., "web")` → página con botón de pago SumUp. Canal
+- **Página de reserva para personas: `https://candlenightpiano.com/reservar/`** (repo de la web: `reservar/index.html`,
+  `assets/js/reservar.js`, `assets/js/reservar-i18n.js`, `assets/css/reservar.css`). Cuatro pasos, 10 idiomas, fecha guardada
+  15 min con cuenta atrás; `?ref=CNP-…` enseña una reserva (vuelta de SumUp y enlace para pagar más tarde). Usa tres rutas de
+  este Worker: `POST /api/hold` y `POST /api/book` (solo con `Origin` = `SITE_URL`) y `GET /api/booking/<id>` (sin datos de contacto).
+  Los bloqueos viven en la tabla `holds` (D1), caducan al comparar la hora, sin cron, y restan en `loadBusy`, o sea también en el
+  conector MCP. Reglas en `BOOKING_RULES` (`form_hold_minutes`, `max_holds_*`).
+- `/book` (`/reservar`): con JavaScript lleva a esa página; sin él, o con `?plain=1`, formulario web simple para asistentes → `requestBooking(..., "web")` → página con botón de pago SumUp. Canal
   `web` en D1 y en el evento del calendario. Honeypot `website`; mismos límites antiabuso.
 - `/api/availability`, `/api/quote` (JSON, CORS abierto), `/openapi.json`.
 - Todas las páginas responden en Markdown con `Accept: text/markdown` (`/`, `/availability`, `/quote`) y llevan
@@ -105,9 +111,10 @@ ed25519 del registro MCP.
 ```bash
 npm install
 npx wrangler d1 execute candlenightpiano-mcp --local --file schema.sql   # tras rm -rf .wrangler/state
-npm run dev                                   # .dev.vars: ALLOW_NO_CALENDAR, FAKE_PAYMENTS (DEV_HOLD_SECONDS=60 para probar caducidad)
+npm run dev -- --port 8790                     # la web local va en 8787 y espera el MCP en 8790. .dev.vars: SITE_URL=http://localhost:8787, ALLOW_NO_CALENDAR, FAKE_PAYMENTS (DEV_HOLD_SECONDS=60 para probar caducidad)
 node test/smoke.mjs http://localhost:8787/mcp                 # completo (crea reservas fake)
 node test/smoke.mjs https://mcp.candlenightpiano.com/mcp --read-only   # producción (también /chatgpt/mcp)
+node test/web-booking.mjs http://localhost:8790 http://localhost:8787   # bloqueo de 15 min + /api/book, solo en local
 node scripts/call.mjs <url> <tool> '<json>'   # llamar a una herramienta como cliente
 node scripts/gcal.mjs selftest | delete <eventId>             # comprobar/limpiar el calendario Actuaciones
 npm run deploy
@@ -144,7 +151,7 @@ Probar `request_booking` en producción crea evento y checkout REALES: cancelar 
 1. Verificar por vídeo el Perfil de Empresa en Google (creado; sin verificar no sale en Maps). Detalle en `_web/docs/seo-ia.md`.
 2. Resto de perfiles fuera de la web: Bodas.net completo (22-dic; Claude saca de ahí a los pianistas de BCN
    ante una pregunta genérica), GigHeaven activa desde el 23-dic, Eventzone publicada
-   (https://eventzone.es/litus-piano) (Zankyou ya no existe: redirige a
+   (https://eventzone.es/litus-piano), Artistealo publicada el 23-dic (https://www.artistealo.com/profesional/litus-piano/) (Zankyou ya no existe: redirige a
    Bodas.net). Faltan Apple Business Connect, Bing Places y las bios de YouTube/TikTok.
 3. Directorio de Claude: publicado el 22-dic-2026 («community»). **Hacia el 15-ene-2027: mirar el panel de Uso y pedir el
    sello «Verified»** (borrador y contexto en `docs/directory-claude.md`); revisar también Search Console → Rendimiento. **Cancelar el Pro de prueba de «Litus Piano»
